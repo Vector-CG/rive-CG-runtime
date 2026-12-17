@@ -1040,6 +1040,33 @@ static uint32_t swizzleRiveColorToRGBAPremulAdditive(
   return simd::reduce_or(premul << uint4{0, 8, 16, 24});
 }
 
+static float srgb_to_linear(float x)
+{
+  return x <= .04045f ? x * (1 / 12.92f) : powf((x + .055f) / 1.055f, 2.4f);
+}
+
+ColorF SRGBToLinearRec2020(const ColorF& color)
+{
+  const float r = srgb_to_linear(color.r);
+  const float g = srgb_to_linear(color.g);
+  const float b = srgb_to_linear(color.b);
+  // Rec.709 to Rec.2020 primaries (ITU-R BT.2087).
+  return {
+      .6274039f * r + .3292830f * g + .0433131f * b,
+      .0690973f * r + .9195404f * g + .0113623f * b,
+      .0163914f * r + .0880133f * g + .8955953f * b,
+      color.a};
+}
+
+void UnpackClearColorToLinearRec2020(ColorInt color, float out[4])
+{
+  const ColorF linear = SRGBToLinearRec2020(ColorF(color));
+  out[0] = linear.r * linear.a;
+  out[1] = linear.g * linear.a;
+  out[2] = linear.b * linear.a;
+  out[3] = linear.a;
+}
+
 // CG: Writes a solid color the way the shaders expect it for the given blend:
 // premultiplied with additiveness baked into alpha, or unmultiplied.
 static void write_paint_color(
@@ -1364,7 +1391,7 @@ PathData::PathData(
         const bool srcOver = draw.blendMode() == BlendMode::srcOver;
         write_paint_color(
             m_paintMatrix,
-            draw.simplePaintValue().color,
+            ColorForShaders(draw.simplePaintValue().color, platformFeatures),
             srcOver || (interlockMode == InterlockMode::depthStencil &&
                         platformFeatures.supportsBlendAdvancedKHR),
             srcOver ? 1.f - draw.additiveness() : 1.f);
@@ -1428,13 +1455,17 @@ PathData::PathData(
   }
 }
 
-PathData::PathData(ColorInt clearColor)
+PathData::PathData(ColorInt clearColor,
+                   const PlatformFeatures& platformFeatures)
 {
   // A premultiplied srcOver solid color with no clip.
   m_params = paint_type_to_glsl_id(PaintType::solidColor) |
              (ConvertBlendModeToPLSBlendMode(BlendMode::srcOver) << 4);
   m_shaderPaintValue = swizzleRiveColorToRGBAPremulAdditive(clearColor, 1.f);
-  write_paint_color(m_paintMatrix, ColorF(clearColor), true, 1.f);
+  write_paint_color(m_paintMatrix,
+                    ColorForShaders(ColorF(clearColor), platformFeatures),
+                    true,
+                    1.f);
 }
 
 void getGradientMatrixAndCoord(

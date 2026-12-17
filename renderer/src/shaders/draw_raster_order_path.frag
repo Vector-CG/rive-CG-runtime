@@ -208,6 +208,14 @@ PLS_MAIN(@drawFragmentMain)
     // dstColor.
     half paintAlpha = color.a;
     color += dstColorPremul * (1. - paintAlpha);
+    // CG: Additive paints can't go past graphics white, as they couldn't in
+    // 8-bit. HDR images underneath keep their highlights.
+  #ifdef @ENABLE_MODULATED_IMAGE
+    if (!@ENABLE_MODULATED_IMAGE || v_image.z <= .0)
+  #endif
+    {
+      color.rgb = min(color.rgb, max(dstColorPremul.rgb, make_half3(1.)));
+    }
     color.rgb = add_dither_if_alpha_nonzero(
         color.rgb,
         paintAlpha,

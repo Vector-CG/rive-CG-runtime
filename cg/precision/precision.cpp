@@ -1,6 +1,7 @@
 // Checks that Rive's OpenGL renderer keeps enough colour precision for 10-bit
-// output. Draws graphics whose exact colours are known into a 16-bit float
-// target, reads them back as float, and exits non-zero if colours are lost.
+// output, and that it blends in linear Rec.2020. Draws graphics whose exact
+// colours are known into a 16-bit float target, reads them back as float, and
+// exits non-zero if colours are lost or wrong.
 //
 //   .\cg\build.ps1 release '--' precision
 //   .\tests\out\release\precision.exe
@@ -19,6 +20,7 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -53,7 +55,12 @@ struct Scene
   std::function<double(int x)> ideal;
   double maxErrorIn10BitCodes;
   bool rasterOrderingOnly = false;
+  // The target is in linear light. Set this when 'ideal' is an sRGB level, such
+  // as a gradient between two greys.
+  bool idealIsSRGB = false;
 };
+
+using Pixel = std::array<float, 4>;
 
 int to10Bit(double value) { return static_cast<int>(std::lround(value * 1023)); }
 
@@ -211,11 +218,13 @@ void drawExternalRamp(
       1);
 }
 
-// Draws one frame and returns the green channel of its middle row.
-std::vector<float> render(
+// Draws one frame and returns its middle row.
+std::vector<Pixel> renderPixels(
     RenderContext* context,
     const Mode& mode,
-    const Scene& scene)
+    const std::function<void(RenderContext*, Renderer*)>& draw,
+    ColorInt clearColor = 0xff000000,
+    bool defaultDither = false)
 {
   auto* impl = context->static_impl_cast<RenderContextGLImpl>();
 
@@ -241,30 +250,46 @@ std::vector<float> render(
   FrameDescriptor frame;
   frame.renderTargetWidth = Width;
   frame.renderTargetHeight = Height;
-  frame.clearColor = 0xff000000;
-  frame.ditherMode = DitherMode::none; // Noise would hide missing levels.
+  frame.clearColor = clearColor;
+  if (!defaultDither)
+  {
+    frame.ditherMode = DitherMode::none; // Noise would hide missing levels.
+  }
   mode.configure(frame);
   context->beginFrame(frame);
   {
     RiveRenderer renderer(context);
-    scene.draw(context, &renderer);
+    draw(context, &renderer);
   }
   context->flush({.renderTarget = target.get()});
   impl->unbindGLInternalResources();
 
-  std::vector<float> pixels(Width * 4);
+  std::vector<Pixel> pixels(Width);
   glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
   glReadPixels(0, Height / 2, Width, 1, GL_RGBA, GL_FLOAT, pixels.data());
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   glDeleteFramebuffers(1, &framebuffer);
   glDeleteTextures(1, &texture);
+  return pixels;
+}
 
-  std::vector<float> green(Width);
-  for (int x = 0; x < Width; ++x)
+// Draws one frame and returns the green channel of its middle row.
+std::vector<float> render(
+    RenderContext* context,
+    const Mode& mode,
+    const Scene& scene)
+{
+  std::vector<float> green;
+  for (const Pixel& pixel : renderPixels(context, mode, scene.draw))
   {
-    green[x] = pixels[x * 4 + 1];
+    green.push_back(pixel[1]);
   }
   return green;
+}
+
+double linearToSRGB(double x)
+{
+  return x <= .0031308 ? x * 12.92 : 1.055 * std::pow(x, 1 / 2.4) - .055;
 }
 
 bool check(const Scene& scene, const std::vector<float>& actual)
@@ -274,9 +299,11 @@ bool check(const Scene& scene, const std::vector<float>& actual)
   for (int x = 0; x < Width; ++x)
   {
     const double ideal = scene.ideal(x);
-    codes.insert(to10Bit(actual[x]));
+    const double level = scene.idealIsSRGB ? linearToSRGB(actual[x])
+                                           : actual[x];
+    codes.insert(to10Bit(level));
     idealCodes.insert(to10Bit(ideal));
-    maxError = std::max(maxError, std::fabs(actual[x] - ideal) * 1023);
+    maxError = std::max(maxError, std::fabs(level - ideal) * 1023);
   }
   // Rounding can move a colour across a code boundary, so allow 1% to differ.
   const bool passed = codes.size() >= idealCodes.size() * .99 &&
@@ -390,6 +417,457 @@ int checkExternalImages(RenderContext* context, const Mode& mode)
   expect(survived, "never deletes the app's textures");
   return failures;
 }
+
+// HLG (ITU-R BT.2100) for a 1000 nit display, with graphics white at 203 nits.
+// These mirror what an engine does when it reads and writes HLG video.
+constexpr double HLGA = .17883277, HLGB = .28466892, HLGC = .55991073;
+constexpr double WhiteNits = 203, PeakNits = 1000, HLGGamma = 1.2;
+
+double luminance(const double rgb[3])
+{
+  return .2627 * rgb[0] + .6780 * rgb[1] + .0593 * rgb[2];
+}
+
+void hlgToLinear(const double signal[3], double linear[3])
+{
+  double scene[3];
+  for (int i = 0; i < 3; ++i)
+  {
+    scene[i] = signal[i] <= .5
+                   ? signal[i] * signal[i] / 3
+                   : (std::exp((signal[i] - HLGC) / HLGA) + HLGB) / 12;
+  }
+  const double y = luminance(scene);
+  const double gain = y > 0 ? std::pow(y, HLGGamma - 1) : 0;
+  for (int i = 0; i < 3; ++i)
+  {
+    linear[i] = scene[i] * gain * PeakNits / WhiteNits;
+  }
+}
+
+void linearToHLG(const double linear[3], double signal[3])
+{
+  double display[3];
+  for (int i = 0; i < 3; ++i)
+  {
+    display[i] = linear[i] * WhiteNits / PeakNits;
+  }
+  const double y = luminance(display);
+  const double gain = y > 0 ? std::pow(y, (1 - HLGGamma) / HLGGamma) : 0;
+  for (int i = 0; i < 3; ++i)
+  {
+    const double scene = std::max(display[i] * gain, 0.);
+    signal[i] = scene <= 1 / 12.
+                    ? std::sqrt(3 * scene)
+                    : HLGA * std::log(12 * scene - HLGB) + HLGC;
+  }
+}
+
+// 10-bit video levels: black is 64, and 100% is 940.
+int hlgCode(double signal)
+{
+  return static_cast<int>(std::lround(64 + signal * 876));
+}
+
+// Checks that colours reach the target in linear Rec.2020, by every route, and
+// that HDR images pass through.
+int checkColours(RenderContext* context, const Mode& mode)
+{
+  int failures = 0;
+  constexpr int Middle = Width / 2;
+  auto expectPixel = [&](const char* what,
+                         const Pixel& actual,
+                         const ColorF& expected,
+                         float tolerance = .002f) {
+    const float want[] = {expected.r, expected.g, expected.b};
+    float error = 0;
+    for (int i = 0; i < 3; ++i)
+    {
+      error = std::max(error, std::fabs(actual[i] - want[i]));
+    }
+    const bool passed = error <= tolerance;
+    printf("  %-4s colour: %s\n", passed ? "ok" : "FAIL", what);
+    if (!passed)
+    {
+      printf(
+          "       got %.4f %.4f %.4f, expected %.4f %.4f %.4f\n",
+          actual[0],
+          actual[1],
+          actual[2],
+          want[0],
+          want[1],
+          want[2]);
+      ++failures;
+    }
+  };
+  auto draw = [&](const std::function<void(RenderContext*, Renderer*)>& scene,
+                  ColorInt clearColor = 0xff000000) {
+    return renderPixels(context, mode, scene, clearColor)[Middle];
+  };
+  auto fill = [](RenderContext* context,
+                 Renderer* renderer,
+                 ColorInt color,
+                 BlendMode blendMode = BlendMode::srcOver) {
+    RawPath path;
+    path.addRect({0, 0, Width, Height});
+    auto paint = context->makeRenderPaint();
+    paint->color(color);
+    paint->blendMode(blendMode);
+    renderer->drawPath(
+        context->makeRenderPath(path, FillRule::clockwise).get(),
+        paint.get());
+  };
+  auto drawImage = [](Renderer* renderer, RenderImage* image, float opacity) {
+    renderer->save();
+    // Bigger than the target, as the edges of images are soft in some modes.
+    renderer->translate(-Width, -Height);
+    renderer->scale(
+        3.f * Width / image->width(),
+        3.f * Height / image->height());
+    renderer->drawImage(
+        image,
+        ImageSampler::LinearClamp(),
+        BlendMode::srcOver,
+        opacity);
+    renderer->restore();
+  };
+
+  // Published Rec.709 to Rec.2020 values, so that this doesn't just compare the
+  // runtime with itself.
+  expectPixel(
+      "sRGB red",
+      draw([&](RenderContext* c, Renderer* r) { fill(c, r, 0xffff0000); }),
+      ColorF(.6274f, .0691f, .0164f, 1));
+  expectPixel(
+      "white is 1",
+      draw([&](RenderContext* c, Renderer* r) { fill(c, r, 0xffffffff); }),
+      ColorF(1, 1, 1, 1),
+      .0005f);
+  expectPixel(
+      "50% black over white is half the light",
+      draw([&](RenderContext* c, Renderer* r) {
+        fill(c, r, 0xffffffff);
+        fill(c, r, 0x80000000);
+      }),
+      ColorF(127 / 255.f, 127 / 255.f, 127 / 255.f, 1));
+
+  constexpr ColorInt Brand = 0xffc8102e;
+  const ColorF brand = SRGBToLinearRec2020(ColorF(Brand));
+  expectPixel("clear colour", draw([](RenderContext*, Renderer*) {}, Brand), brand);
+  expectPixel(
+      "gradient",
+      draw([&](RenderContext* c, Renderer* r) {
+        fillWithGradient(c, r, {Brand, Brand, Brand}, {0, .3f, 1});
+      }),
+      brand);
+  // Premultiplied RGBA, with and without alpha.
+  auto makeImage = [&](std::array<uint8_t, 4> rgba) {
+    std::vector<uint8_t> pixels;
+    for (int i = 0; i < 16; ++i)
+    {
+      pixels.insert(pixels.end(), rgba.begin(), rgba.end());
+    }
+    return context->makeImageFromPixels(4, 4, pixels);
+  };
+  expectPixel(
+      "decoded image",
+      draw([&](RenderContext*, Renderer* r) {
+        drawImage(r, makeImage({0xc8, 0x10, 0x2e, 0xff}).get(), 1);
+      }),
+      brand);
+  expectPixel(
+      "translucent decoded image",
+      draw([&](RenderContext*, Renderer* r) {
+        drawImage(r, makeImage({0x64, 0x08, 0x17, 0x80}).get(), 1);
+      }),
+      ColorF(brand.r * .502f, brand.g * .502f, brand.b * .502f, 1),
+      .004f); // The image itself is rounded to 8 bits.
+
+  // Dithering has to stay off by default. Rive's noise is sized for 8-bit
+  // output and every draw adds it, so it builds up; the engine dithers once, at
+  // its output. An upstream merge could turn it back on without any error.
+  {
+    const bool offByDefault = FrameDescriptor{}.ditherMode == DitherMode::none;
+    const std::vector<Pixel> row = renderPixels(
+        context,
+        mode,
+        [&](RenderContext* c, Renderer* r) {
+          fillWithGradient(c, r, {0xff404040, 0xff404040}, {0, 1});
+          fill(c, r, 0x80c08040);
+        },
+        0xff000000,
+        true);
+    bool flat = true;
+    for (const Pixel& pixel : row)
+    {
+      for (int c = 0; c < 4; ++c)
+      {
+        flat = flat && pixel[c] == row[0][c];
+      }
+    }
+    printf(
+        "  %-4s colour: no dithering by default\n",
+        offByDefault && flat ? "ok" : "FAIL");
+    failures += offByDefault && flat ? 0 : 1;
+  }
+
+  // Every sRGB colour has to come back as the same 8-bit value after a trip
+  // through linear Rec.2020: drawn as solid colours, and as a decoded image.
+  // Each column is a different colour: the 256 greys, then a spread of others.
+  {
+    std::vector<std::array<int, 3>> colours;
+    std::vector<uint8_t> imagePixels;
+    for (int x = 0; x < Width; ++x)
+    {
+      const int i = x - 256;
+      colours.push_back(
+          x < 256 ? std::array<int, 3>{x, x, x}
+                  : std::array<int, 3>{(i * 37) % 256,
+                                       (i * 101 + 60) % 256,
+                                       (i * 173 + 130) % 256});
+      imagePixels.insert(
+          imagePixels.end(),
+          {uint8_t(colours[x][0]),
+           uint8_t(colours[x][1]),
+           uint8_t(colours[x][2]),
+           255});
+    }
+    // The inverse of the BT.2087 matrix that SRGBToLinearRec2020() uses,
+    // worked out here in double precision.
+    const double m[3][3] = {{.6274039, .3292830, .0433131},
+                            {.0690973, .9195404, .0113623},
+                            {.0163914, .0880133, .8955953}};
+    double inverse[3][3];
+    const double det =
+        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+        m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+        m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    for (int r = 0; r < 3; ++r)
+    {
+      for (int c = 0; c < 3; ++c)
+      {
+        // Cofactor of m[c][r], divided by the determinant.
+        const int r0 = (c + 1) % 3, r1 = (c + 2) % 3;
+        const int c0 = (r + 1) % 3, c1 = (r + 2) % 3;
+        inverse[r][c] =
+            (m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0]) / det;
+      }
+    }
+    auto checkRoundTrip = [&](const char* what,
+                              const std::vector<Pixel>& row,
+                              int margin) {
+      int wrong = 0;
+      double worst = 0;
+      for (int x = margin; x < Width - margin; ++x)
+      {
+        for (int c = 0; c < 3; ++c)
+        {
+          const double linear = inverse[c][0] * row[x][0] +
+                                inverse[c][1] * row[x][1] +
+                                inverse[c][2] * row[x][2];
+          const double level = linearToSRGB(std::max(linear, 0.)) * 255;
+          worst = std::max(worst, std::fabs(level - colours[x][c]));
+          wrong += std::lround(level) != colours[x][c] ? 1 : 0;
+        }
+      }
+      printf(
+          "  %-4s colour: %s come back as the same 8-bit values (%d of %d "
+          "wrong, worst %.3f of a level)\n",
+          wrong == 0 ? "ok" : "FAIL",
+          what,
+          wrong,
+          (Width - margin * 2) * 3,
+          worst);
+      failures += wrong == 0 ? 0 : 1;
+    };
+    checkRoundTrip(
+        "sRGB colours",
+        renderPixels(
+            context,
+            mode,
+            [&](RenderContext* c, Renderer* r) {
+              for (int x = 0; x < Width; ++x)
+              {
+                auto paint = c->makeRenderPaint();
+                paint->color(0xff000000 | (colours[x][0] << 16) |
+                             (colours[x][1] << 8) | colours[x][2]);
+                r->drawPath(makeStrip(c, x).get(), paint.get());
+              }
+            }),
+        0);
+    auto strip = context->makeImageFromPixels(Width, 1, imagePixels);
+    checkRoundTrip(
+        "sRGB image pixels",
+        renderPixels(
+            context,
+            mode,
+            [&](RenderContext*, Renderer* r) {
+              r->scale(1, Height * 3);
+              r->translate(0, -1 / 3.f);
+              r->drawImage(
+                  strip.get(),
+                  ImageSampler::LinearClamp(),
+                  BlendMode::srcOver,
+                  1);
+            }),
+        8); // Atomic mode softens the edges of images by up to 8 pixels.
+  }
+
+  // Blend modes have to look as they do in sRGB.
+  auto level = [](int value) { return value / 255.f; };
+  expectPixel(
+      "multiply blends as sRGB",
+      draw([&](RenderContext* c, Renderer* r) {
+        fill(c, r, 0xffc08040);
+        fill(c, r, 0xff8090a0, BlendMode::multiply);
+      }),
+      SRGBToLinearRec2020(
+          ColorF(
+              level(0xc0) * level(0x80),
+              level(0x80) * level(0x90),
+              level(0x40) * level(0xa0),
+              1)));
+  auto overlay = [&](int dst, int src) {
+    const float d = level(dst), s = level(src);
+    return d <= .5f ? 2 * s * d : 1 - 2 * (1 - s) * (1 - d);
+  };
+  expectPixel(
+      "overlay blends as sRGB",
+      draw([&](RenderContext* c, Renderer* r) {
+        fill(c, r, 0xffc07040);
+        fill(c, r, 0xff8090a0, BlendMode::overlay);
+      }),
+      SRGBToLinearRec2020(
+          ColorF(
+              overlay(0xc0, 0x80),
+              overlay(0x70, 0x90),
+              overlay(0x40, 0xa0),
+              1)));
+
+  // An HDR image, brighter than graphics white.
+  auto* impl = context->static_impl_cast<RenderContextGLImpl>();
+  auto makeHDRImage = [&](int width, const std::vector<float>& pixels) {
+    const GLuint texture = makeTexture(GL_RGBA16F, width, 1, pixels);
+    impl->invalidateGLState();
+    auto image = make_rcp<ExternalImageGL>(width, 1);
+    image->setTexture(texture, width, 1, [texture] {
+      glDeleteTextures(1, &texture);
+    });
+    return image;
+  };
+  const ColorF hdr(4.75f, .5f, 2.25f, 1);
+  auto hdrImage = makeHDRImage(1, {hdr.r, hdr.g, hdr.b, 1});
+  expectPixel(
+      "HDR image",
+      draw([&](RenderContext*, Renderer* r) { drawImage(r, hdrImage.get(), 1); }),
+      hdr);
+  expectPixel(
+      "HDR image, clipped and at half opacity",
+      draw([&](RenderContext* c, Renderer* r) {
+        RawPath oval;
+        oval.addOval({100, -2000, Width - 100, 2000});
+        r->clipPath(c->makeRenderPath(oval, FillRule::clockwise).get());
+        drawImage(r, hdrImage.get(), .5f);
+      }),
+      ColorF(hdr.r / 2, hdr.g / 2, hdr.b / 2, 1),
+      .004f);
+  expectPixel(
+      "HDR image under a translucent panel",
+      draw([&](RenderContext* c, Renderer* r) {
+        drawImage(r, hdrImage.get(), 1);
+        fill(c, r, 0x80ffffff);
+      }),
+      ColorF(
+          hdr.r * 127 / 255 + 128 / 255.f,
+          hdr.g * 127 / 255 + 128 / 255.f,
+          hdr.b * 127 / 255 + 128 / 255.f,
+          1),
+      .004f);
+  expectPixel(
+      "HDR image under a white multiply",
+      draw([&](RenderContext* c, Renderer* r) {
+        drawImage(r, hdrImage.get(), 1);
+        fill(c, r, 0xffffffff, BlendMode::multiply);
+      }),
+      hdr,
+      .01f);
+  if (mode.expected == InterlockMode::rasterOrdering)
+  {
+    expectPixel(
+        "additive paint stops at white, and keeps HDR highlights",
+        draw([&](RenderContext* c, Renderer* r) {
+          drawImage(r, hdrImage.get(), 1);
+          fillWithColor(c, r, 0xffffffff, 1);
+        }),
+        ColorF(hdr.r, 1, hdr.b, 1));
+  }
+
+  // Every 10-bit HLG code from 64 to 1019 has to come out as it went in: greys
+  // first, then each code beside two unrelated ones.
+  constexpr int CodeCount = 1019 - 64 + 1;
+  std::vector<std::array<int, 3>> codes;
+  std::vector<float> pixels;
+  for (int x = 0; x < Width; ++x)
+  {
+    const int i = x % CodeCount;
+    codes.push_back(
+        x < CodeCount ? std::array<int, 3>{i, i, i}
+                      : std::array<int, 3>{i,
+                                           (i * 367 + 91) % CodeCount,
+                                           (i * 613 + 450) % CodeCount});
+    double signal[3], linear[3];
+    for (int c = 0; c < 3; ++c)
+    {
+      codes[x][c] += 64;
+      signal[c] = (codes[x][c] - 64) / 876.;
+    }
+    hlgToLinear(signal, linear);
+    pixels.insert(
+        pixels.end(),
+        {float(linear[0]), float(linear[1]), float(linear[2]), 1});
+  }
+  auto video = makeHDRImage(Width, pixels);
+  const std::vector<Pixel> row = renderPixels(
+      context,
+      mode,
+      [&](RenderContext*, Renderer* r) {
+        r->scale(1, Height * 3);
+        r->translate(0, -1 / 3.f);
+        r->drawImage(
+            video.get(),
+            ImageSampler::LinearClamp(),
+            BlendMode::srcOver,
+            1);
+      });
+  int wrong = 0;
+  // Atomic mode softens the edges of images by up to 8 pixels.
+  for (int x = 8; x < Width - 8; ++x)
+  {
+    const double linear[] = {row[x][0], row[x][1], row[x][2]};
+    double signal[3];
+    linearToHLG(linear, signal);
+    for (int c = 0; c < 3; ++c)
+    {
+      wrong += hlgCode(signal[c]) != codes[x][c] ? 1 : 0;
+    }
+  }
+  printf(
+      "  %-4s colour: HLG video keeps its 10-bit codes (%d of %d wrong)\n",
+      wrong == 0 ? "ok" : "FAIL",
+      wrong,
+      (Width - 16) * 3);
+  failures += wrong == 0 ? 0 : 1;
+
+  const double white[] = {1, 1, 1};
+  double whiteSignal[3];
+  linearToHLG(white, whiteSignal);
+  if (hlgCode(whiteSignal[1]) != 721)
+  {
+    printf("  FAIL colour: graphics white isn't at 75%% HLG\n");
+    ++failures;
+  }
+  return failures;
+}
 } // namespace
 
 int main()
@@ -439,13 +917,17 @@ int main()
          fillWithGradient(context, renderer, {0xff101010, 0xff202020}, {0, 1});
        },
        [=](int x) { return (16 + 16 * unit(x)) / 255; },
-       1},
+       1,
+       false,
+       true},
       {"black to white",
        [](RenderContext* context, Renderer* renderer) {
          fillWithGradient(context, renderer, {0xff000000, 0xffffffff}, {0, 1});
        },
        unit,
-       1},
+       1,
+       false,
+       true},
       // The middle stop is grey 0x80, at the position that keeps it straight.
       {"three stops",
        [](RenderContext* context, Renderer* renderer) {
@@ -456,7 +938,9 @@ int main()
              {0, 128 / 255.f, 1});
        },
        unit,
-       1.5},
+       1.5,
+       false,
+       true},
       {"radial",
        [](RenderContext* context, Renderer* renderer) {
          fillWithGradient(
@@ -467,7 +951,9 @@ int main()
              true);
        },
        unit,
-       1},
+       1,
+       false,
+       true},
       {"20 stacked soft layers",
        [](RenderContext* context, Renderer* renderer) {
          for (int i = 0; i < LayerCount; ++i)
@@ -521,7 +1007,10 @@ int main()
            renderer->restore();
          });
        },
-       [=](int x) { return unit(x) * (0x50 / 255.) * (0x80 / 255.); },
+       [=](int x) {
+         return unit(x) * (0x80 / 255.) *
+                SRGBToLinearRec2020(ColorF(0xff405060)).g;
+       },
        1},
       {"fading gradient",
        [](RenderContext* context, Renderer* renderer) {
@@ -646,7 +1135,9 @@ int main()
          });
        },
        [=](int x) { return (16 + 16 * unit(x)) / 255; },
-       1},
+       1,
+       false,
+       true},
   };
 
   int failures = 0;
@@ -678,6 +1169,7 @@ int main()
       if (context->frameInterlockMode() == mode.expected)
       {
         failures += checkExternalImages(context.get(), mode);
+        failures += checkColours(context.get(), mode);
       }
     }
     if (GLenum error = glGetError())

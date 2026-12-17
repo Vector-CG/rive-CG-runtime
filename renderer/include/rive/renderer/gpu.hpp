@@ -158,6 +158,9 @@ struct PlatformFeatures
   bool supportsClockwiseFixedFunctionMode = false;
   // Use KHR_blend_equation_advanced in depthStencil mode?
   bool supportsBlendAdvancedKHR = false;
+  // CG: The shaders blend in linear Rec.2020, so colors are converted from sRGB
+  // on their way to the GPU. Only OpenGL sets this.
+  bool blendsInLinearRec2020 = false;
   bool supportsBlendAdvancedCoherentKHR = false;
   bool supportsRasterOrderDstReads = false;
   // Required for @ENABLE_CLIP_RECT in depthStencil mode.
@@ -272,6 +275,27 @@ struct PlatformFeatures
   bool supportsTextureCompressionASTC = false; // ASTC LDR (any block size)
   bool supportsTextureCompressionETC2 = false; // ETC2 RGB8 / RGBA8
 };
+
+// CG: Rive blends in linear Rec.2020, where 1 is graphics white. Colors and
+// decoded images come in as sRGB and are converted on their way to the GPU.
+// Textures the app supplies must already be in linear Rec.2020.
+//
+// The same conversion is in common.glsl (gradients) and in
+// render_context_gl_impl.cpp (images). Keep the three in step; the "precision"
+// test compares them.
+ColorF SRGBToLinearRec2020(const ColorF&);
+
+// CG: For clearing a render target. Premultiplied.
+void UnpackClearColorToLinearRec2020(ColorInt color, float out[4]);
+
+// CG: The color the shaders expect: converted to linear Rec.2020 if the backend
+// blends there, otherwise as it is.
+inline ColorF ColorForShaders(const ColorF& color,
+                              const PlatformFeatures& platformFeatures)
+{
+  return platformFeatures.blendsInLinearRec2020 ? SRGBToLinearRec2020(color)
+                                                : color;
+}
 
 // CG: Packs a color as RGBA half floats, in the order unpackHalf2x16() expects.
 void PackColorToRGBA16F(const ColorF&, uint32_t out[2]);
@@ -2028,7 +2052,7 @@ public:
 
   // clearColor pseudo-path (pathID 0 in atomic mode). The shader only reads the
   // paint, so most of the record stays uninitialized.
-  explicit PathData(ColorInt clearColor);
+  PathData(ColorInt clearColor, const PlatformFeatures&);
 
 private:
   // First & second uint32x4s.

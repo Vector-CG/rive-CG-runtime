@@ -123,9 +123,13 @@ INLINE half4 sample_gradient(float2 uv)
   int wrapMask = int(GRAD_TEXTURE_WIDTH) - 1;
   int2 texel0 = int2(int(x0) & wrapMask, y);
   int2 texel1 = int2((int(x0) + 1) & wrapMask, y);
-  return mix(TEXEL_FETCH(@gradTexture, texel0),
-             TEXEL_FETCH(@gradTexture, texel1),
-             x - x0);
+  half4 color = mix(
+      TEXEL_FETCH(@gradTexture, texel0),
+      TEXEL_FETCH(@gradTexture, texel1),
+      x - x0);
+  // The texture is sRGB, so that gradients run between their stops the way they
+  // do in the Rive editor.
+  return make_half4(srgb_to_linear_rec2020(color.rgb), color.a);
 }
     #define SAMPLE_GRADIENT(UV) sample_gradient(UV)
   #else

@@ -127,6 +127,16 @@ template <int N> vec<N> sign(vec<N> x)
       vec<N>(-1),
       simd::if_then_else(x > 0, vec<N>(1), vec<N>(0)));
 }
+// CG: For the linear Rec.2020 conversions in common.glsl.
+template <int N> vec<N> pow(vec<N> x, vec<N> y)
+{
+  vec<N> result;
+  for (int i = 0; i < N; ++i)
+  {
+    result[i] = std::pow(x[i], y[i]);
+  }
+  return result;
+}
 template <int N> vec<N> mix(vec<N> a, vec<N> b, ivec<N> t)
 {
   return simd::if_then_else(t, b, a);

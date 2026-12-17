@@ -146,7 +146,7 @@ public:
     {
       // Clear the main framebuffer.
       float cc[4];
-      UnpackColorToRGBA32FPremul(desc.colorClearValue, cc);
+      UnpackClearColorToLinearRec2020(desc.colorClearValue, cc);
       glClearColor(cc[0], cc[1], cc[2], cc[3]);
       glClear(GL_COLOR_BUFFER_BIT);
 

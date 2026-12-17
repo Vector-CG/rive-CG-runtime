@@ -3,6 +3,7 @@
  */
 
 #include "common/rand.hpp"
+#include "rive/renderer/gpu.hpp"
 #include <catch.hpp>
 
 // <array> is included in "cpp.glsl" so include it here first so that it
@@ -44,6 +45,33 @@ RIVE_GLSL_CROSS_CONSTRUCTORS
 #endif
 
 constexpr static float INF = std::numeric_limits<float>::infinity();
+
+// CG: The shaders and the CPU have to convert colors to linear Rec.2020 the
+// same way.
+TEST_CASE("glsl_linear_rec2020", "[advanced_blend]")
+{
+  for (int i = 0; i <= 255; ++i)
+  {
+    const float x = i / 255.f;
+    const ColorF cpu = rive::gpu::SRGBToLinearRec2020(ColorF(x, 1 - x, x * x, 1));
+    const half3 shader = srgb_to_linear_rec2020(make_half3(x, 1 - x, x * x));
+    CHECK(std::abs(shader.x - cpu.r) < 1e-5f);
+    CHECK(std::abs(shader.y - cpu.g) < 1e-5f);
+    CHECK(std::abs(shader.z - cpu.b) < 1e-5f);
+    const half3 back = linear_rec2020_to_srgb(shader);
+    CHECK(std::abs(back.x - x) < 1e-4f);
+    CHECK(std::abs(back.y - (1 - x)) < 1e-4f);
+    CHECK(std::abs(back.z - x * x) < 1e-4f);
+  }
+  // White stays white, and values beyond 0..1 come back too.
+  CHECK(simd::all(
+      simd::abs(srgb_to_linear_rec2020(make_half3(1)) - make_half3(1)) <
+      1e-6f));
+  const half3 hdr = make_half3(2.5f, -.25f, 1.5f);
+  CHECK(simd::all(
+      simd::abs(linear_rec2020_to_srgb(srgb_to_linear_rec2020(hdr)) - hdr) <
+      1e-4f));
+}
 
 TEST_CASE("glsl_mix", "[advanced_blend]")
 {

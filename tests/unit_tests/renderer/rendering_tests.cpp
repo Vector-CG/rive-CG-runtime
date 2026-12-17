@@ -5,6 +5,9 @@
 #include "common/testing_window.hpp"
 #include "rive/renderer.hpp"
 #include "rive/factory.hpp"
+#include "rive/renderer/render_context.hpp" // CG: platformFeatures()
+#include <array>
+#include <cmath>
 
 #ifdef RIVE_VULKAN
 #include "rive/renderer/render_context.hpp"
@@ -16,6 +19,44 @@
 
 using namespace rive;
 using namespace rive::gpu;
+
+// CG: What an opaque color reads back as. OpenGL blends in linear Rec.2020, so
+// its colors are converted on the way in.
+static std::array<int, 4> expectedPixel(ColorInt color,
+                                        const RenderContext* renderContext)
+{
+  if (renderContext != nullptr &&
+      renderContext->platformFeatures().blendsInLinearRec2020)
+  {
+    const ColorF linear = SRGBToLinearRec2020(ColorF(color));
+    return {int(std::lround(linear.r * 255)),
+            int(std::lround(linear.g * 255)),
+            int(std::lround(linear.b * 255)),
+            int(colorAlpha(color))};
+  }
+  return {int(colorRed(color)),
+          int(colorGreen(color)),
+          int(colorBlue(color)),
+          int(colorAlpha(color))};
+}
+
+// CG: Every pixel is 'expected', give or take the GPU's rounding.
+static bool isSolid(const std::vector<uint8_t>& pixels,
+                    const std::array<int, 4>& expected)
+{
+  if (pixels.empty())
+  {
+    return false;
+  }
+  for (size_t i = 0; i < pixels.size(); ++i)
+  {
+    if (std::abs(int(pixels[i]) - expected[i % 4]) > 1)
+    {
+      return false;
+    }
+  }
+  return true;
+}
 
 // Factories to manually instantiate real rendering contexts, for unit testing
 // the full pipeline.
@@ -193,17 +234,13 @@ TEST_CASE("synthesizedFailureType", "[rendering]")
       window->resize(32, 32);
 
       // Expected colors after we draw a cyan rectangle.
-      std::vector<uint8_t> drawColors;
-      drawColors.reserve(32 * 32 * 4);
-      for (size_t i = 0; i < 32 * 32; ++i)
-        drawColors.insert(drawColors.end(), {0x00, 0xff, 0xff, 0xff});
+      const std::array<int, 4> drawColors =
+          expectedPixel(0xff00ffff, window->renderContext());
 
       // Expected colors when only the clear happens (because even the
       // uber shader failed to compile).
-      std::vector<uint8_t> clearColors;
-      clearColors.reserve(32 * 32 * 4);
-      for (size_t i = 0; i < 32 * 32; ++i)
-        clearColors.insert(clearColors.end(), {0xff, 0x00, 0x00, 0xff});
+      const std::array<int, 4> clearColors =
+          expectedPixel(0xffff0000, window->renderContext());
 
       for (bool disableRasterOrdering : {false, true})
       {
@@ -229,7 +266,9 @@ TEST_CASE("synthesizedFailureType", "[rendering]")
         //
         // 2) The uber shader also synthesizes a compilation faiulre, so
         //    only the clear color makes it through.
-        if (pixels != drawColors && pixels != clearColors)
+        const bool drawn = isSolid(pixels, drawColors);
+        const bool cleared = isSolid(pixels, clearColors);
+        if (!drawn && !cleared)
         {
           printf(
               "Expected {%02x, %02x, %02x, %02x} or {%02x, %02x, "
@@ -247,7 +286,7 @@ TEST_CASE("synthesizedFailureType", "[rendering]")
               pixels[2],
               pixels[3]);
         }
-        CHECK((pixels == drawColors || pixels == clearColors));
+        CHECK((drawn || cleared));
       }
     }
   }
@@ -386,19 +425,8 @@ TEST_CASE(
     glReadPixels(0, 0, Width, Height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
     return pixels;
   };
-  auto solidColor = [](ColorInt color) {
-    std::vector<uint8_t> pixels;
-    pixels.reserve(Width * Height * 4);
-    for (size_t i = 0; i < Width * Height; ++i)
-    {
-      pixels.insert(
-          pixels.end(),
-          {static_cast<uint8_t>(colorRed(color)),
-           static_cast<uint8_t>(colorGreen(color)),
-           static_cast<uint8_t>(colorBlue(color)),
-           static_cast<uint8_t>(colorAlpha(color))});
-    }
-    return pixels;
+  auto solidColor = [&](ColorInt color) {
+    return expectedPixel(color, renderContext);
   };
 
   // One render target, reused across every sample count and both textures.
@@ -431,8 +459,8 @@ TEST_CASE(
     // The second draw must have landed in textures[1], and must not have
     // clobbered textures[0].
     INFO("msaaSampleCount " << msaaSampleCount);
-    CHECK(readback(textures[1]) == solidColor(Cyan));
-    CHECK(readback(textures[0]) == solidColor(Red));
+    CHECK(isSolid(readback(textures[1]), solidColor(Cyan)));
+    CHECK(isSolid(readback(textures[0]), solidColor(Red)));
   }
 
   glDeleteFramebuffers(1, &readbackFBO);

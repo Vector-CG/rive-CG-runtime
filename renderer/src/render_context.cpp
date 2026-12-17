@@ -1741,7 +1741,8 @@ void RenderContext::LogicalFlush::writeResources()
 
   // Write a path record for the clearColor paint (used by atomic mode).
   // This also allows us to index the storage buffers directly by pathID.
-  m_ctx->m_pathData.emplace_back(m_ctx->frameDescriptor().clearColor);
+  m_ctx->m_pathData.emplace_back(m_ctx->frameDescriptor().clearColor,
+                                 m_ctx->platformFeatures());
 
   // Reserve all the contour records up front. These are written out of order.
   assert(m_ctx->m_contourData.elementsWritten() == m_flushDesc.firstContour);
@@ -4036,7 +4037,7 @@ gpu::DrawBatch& RenderContext::LogicalFlush::pushImageRectDraw(
 
   m_ctx->m_imageRectInstanceData.emplace_back(
       draw->viewMatrix(),
-      draw->modulatedColor(),
+      ColorForShaders(draw->modulatedColor(), m_ctx->platformFeatures()),
       draw->clipRectInverseMatrix(),
       draw->clipID(),
       draw->blendMode(),
@@ -4071,7 +4072,7 @@ gpu::DrawBatch& RenderContext::LogicalFlush::pushImageMeshDraw(
       m_ctx->m_imageMeshInstanceData.elementsWritten());
   m_ctx->m_imageMeshInstanceData.emplace_back(
       draw->imageMatrix(),
-      draw->modulatedColor(),
+      ColorForShaders(draw->modulatedColor(), m_ctx->platformFeatures()),
       draw->clipRectInverseMatrix(),
       draw->clipID(),
       draw->blendMode(),
@@ -4119,10 +4120,10 @@ gpu::DrawBatch& RenderContext::LogicalFlush::pushImageMeshInstancedDraw(
   {
     m_ctx->m_imageMeshInstanceData.emplace_back(
         ctm * instance.transform,
-        colorModulate(
-            ColorF(0xFFFFFFFF),
-            modulatedColor,
-            instance.opacity * modulatedOpacity),
+        ColorForShaders(colorModulate(ColorF(0xFFFFFFFF),
+                                      modulatedColor,
+                                      instance.opacity * modulatedOpacity),
+                        m_ctx->platformFeatures()),
         draw->clipRectInverseMatrix(),
         draw->clipID(),
         BlendMode::srcOver,

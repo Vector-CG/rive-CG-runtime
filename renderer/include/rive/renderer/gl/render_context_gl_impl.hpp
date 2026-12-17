@@ -62,6 +62,7 @@ public:
       bool generateRemainingMips = false) override;
 
   // Takes ownership of textureID and responsibility for deleting it.
+  // CG: The texture must be in linear Rec.2020, premultiplied.
   rcp<Texture> adoptImageTexture(
       uint32_t width,
       uint32_t height,
@@ -536,6 +537,19 @@ private:
   // Used for blitting non-MSAA -> MSAA, which isn't supported by
   // glBlitFramebuffer().
   glutils::Program m_blitAsDrawProgram = glutils::Program::Zero();
+
+#ifdef RIVE_DESKTOP_GL
+  // CG: Returns a GL_RGBA16F copy of a new sRGB image, bound in its place, and
+  // deletes the original. Runs on the GPU, once for each image.
+  GLuint convertImageToLinearRec2020(
+      GLuint srgbTexture,
+      uint32_t width,
+      uint32_t height,
+      uint32_t levelCount,
+      uint32_t levelsToConvert);
+  glutils::Program m_imageConversionProgram = glutils::Program::Zero();
+  GLint m_imageConversionLevelLocation = -1;
+#endif
 
   // The GLCapabilities::avoidTexSubImage2DOnInFlightTextures workaround, when
   // enabled, requires us to use a ring of textures when polyfilling storage
