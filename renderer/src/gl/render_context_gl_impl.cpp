@@ -889,7 +889,8 @@ void RenderContextGLImpl::ensureCanvasBacking(gpu::RenderCanvas* canvas)
   glGenTextures(1, &tex);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, tex);
-  glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, width, height);
+  // CG: upstream is GL_RGBA8.
+  glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, width, height);
   glBindTexture(GL_TEXTURE_2D, 0);
 
   // The texture takes ownership of `tex` (RAII via glutils::Texture).
@@ -1214,7 +1215,8 @@ void RenderContextGLImpl::resizeGradientTexture(uint32_t width, uint32_t height)
     glGenTextures(1, &m_gradientTexture);
     glActiveTexture(GL_TEXTURE0 + GRAD_TEXTURE_IDX);
     glBindTexture(GL_TEXTURE_2D, m_gradientTexture);
-    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, width, height);
+    // CG: upstream is GL_RGBA8.
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, width, height);
     glutils::SetTexture2DSamplingParams(
         GL_LINEAR,
         GL_LINEAR,
@@ -2217,7 +2219,8 @@ void RenderContextGLImpl::preBeginFrame(RenderContext* ctx)
   glutils::Texture texture;
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, texture);
-  glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, RT_WIDTH, RT_HEIGHT);
+  // CG: upstream is GL_RGBA8.
+  glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, RT_WIDTH, RT_HEIGHT);
 
   TextureRenderTargetGL rt{RT_WIDTH, RT_HEIGHT};
   rt.setTargetTexture(texture);

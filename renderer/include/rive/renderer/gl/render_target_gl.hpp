@@ -124,13 +124,9 @@ public:
 
   // Set the texture being rendered to. Ownership of this object is not
   // assumed; the caller must delete it when done.
-  void setTargetTexture(GLuint externalTextureID)
-  {
-    m_externalTextureID = externalTextureID;
-    m_externalTextureAttachmentDirty = true;
-    m_dsFBOExternalTextureAttachmentDirty = true;
-    m_webglPLSBindingsDirty = true;
-  }
+  //
+  // CG: The texture must be GL_RGBA16F. Debug builds check this.
+  void setTargetTexture(GLuint externalTextureID);
 
   void bindDestinationFramebuffer(GLenum target) final
   {

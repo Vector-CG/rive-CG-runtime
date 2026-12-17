@@ -488,19 +488,30 @@
       layout(set = PLS_TEXTURE_BINDINGS_SET, binding = IDX, rgb10_a2)          \
           uniform mediump coherent image2D NAME
   #else
+    // CG: OpenGL renders in 16-bit float (upstream: rgba8 and rgb10_a2). These
+    // must match the textures bound in pls_impl_rw_texture.cpp.
     #define PLS_DECL4F_UAV(IDX, NAME)                                          \
-      layout(binding = IDX, rgba8) uniform mediump coherent image2D NAME
+      layout(binding = IDX, rgba16f) uniform highp coherent image2D NAME
     #define PLS_DECLUI_UAV(IDX, NAME)                                          \
       layout(binding = IDX, r32ui) uniform highp coherent uimage2D NAME
     #define PLS_DECL4F_RGB10_A2_UAV(IDX, NAME)                                 \
-      layout(binding = IDX, rgb10_a2) uniform mediump coherent image2D NAME;
+      layout(binding = IDX, rgba16f) uniform highp coherent image2D NAME;
+  #endif
+
+  #ifdef @TARGET_SPIRV
+    #define PLS_STORE4F_UAV(PLANE, VALUE) imageStore(PLANE, _plsCoord, VALUE)
+  #else
+    // CG: Float textures don't clamp like rgba8 does. Without this, additive
+    // paints push colors past 1 and whatever is drawn on top comes out too
+    // bright.
+    #define PLS_STORE4F_UAV(PLANE, VALUE)                                      \
+      imageStore(PLANE, _plsCoord, clamp(VALUE, vec4(.0), vec4(1.)))
   #endif
 
   #define PLS_LOADUI_UAV(PLANE) imageLoad(PLANE, _plsCoord).r
   #define PLS_STOREUI_UAV(PLANE, VALUE)                                        \
     imageStore(PLANE, _plsCoord, uvec4(VALUE))
   #define PLS_LOAD4F_UAV(PLANE) imageLoad(PLANE, _plsCoord)
-  #define PLS_STORE4F_UAV(PLANE, VALUE) imageStore(PLANE, _plsCoord, VALUE)
   #define PLS_ATOMIC_MAX(PLANE, X) imageAtomicMax(PLANE, _plsCoord, X)
   #define PLS_ATOMIC_ADD(PLANE, X) imageAtomicAdd(PLANE, _plsCoord, X)
 
@@ -809,7 +820,10 @@
 #else
   #define DST_COLOR_TEXTURE(NAME)                                              \
     TEXTURE_RGBA8(PER_FLUSH_BINDINGS_SET, DST_COLOR_TEXTURE_IDX, NAME)
-  #define DST_COLOR_FETCH(NAME) texelFetch(NAME, ivec2(floor(_fragCoord.xy)), 0)
+  // CG: Clamped because the texture is float, and the blend modes are only
+  // defined for colors from 0 to 1.
+  #define DST_COLOR_FETCH(NAME)                                                \
+    clamp(texelFetch(NAME, ivec2(floor(_fragCoord.xy)), 0), vec4(.0), vec4(1.))
 #endif
 
 #ifdef @COMPUTE

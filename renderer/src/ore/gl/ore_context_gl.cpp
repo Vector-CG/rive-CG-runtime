@@ -2223,6 +2223,9 @@ rcp<TextureView> ContextGL::glWrapTarget(gpu::TextureRenderTargetGL* target)
   TextureDesc texDesc{};
   texDesc.width = target->width();
   texDesc.height = target->height();
+  // CG: The texture is really GL_RGBA16F. It's still reported as rgba8unorm
+  // because scripts build their pipelines for that format, and Ore rejects a
+  // pipeline whose format doesn't match. GL itself doesn't need them to match.
   texDesc.format = TextureFormat::rgba8unorm;
   texDesc.type = TextureType::texture2D;
   texDesc.renderTarget = true;

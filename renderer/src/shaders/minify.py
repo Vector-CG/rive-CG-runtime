@@ -226,7 +226,7 @@ glsl_reserved = {
     'pixelLocalLoadANGLE', 'pixelLocalStoreANGLE', 'pow', 'pragma', 'precision',
     'push_constant', 'r16f', 'r32f', 'r32i', 'r32ui', 'radians', 'readonly',
     'reflect', 'refract', 'require', 'return', 'rg16f', 'rgb10_a2', 'rgb_2_yuv',
-    'rgba32ui', 'rgba8', 'rgba8i', 'rgba8ui', 'round', 'roundEven', 'sampler',
+    'rgba16f', 'rgba32ui', 'rgba8', 'rgba8i', 'rgba8ui', 'round', 'roundEven', 'sampler',
     'sampler2D', 'sampler2DArray', 'sampler2DArrayShadow', 'sampler2DShadow',
     'sampler3D', 'samplerCube', 'samplerCubeShadow', 'set', 'shadow1D',
     'shadow1DLod', 'shadow1DProj', 'shadow1DProjLod', 'shadow2D', 'shadow2DEXT',

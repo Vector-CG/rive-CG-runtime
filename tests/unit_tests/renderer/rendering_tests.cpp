@@ -369,7 +369,7 @@ TEST_CASE(
   for (GLuint tex : textures)
   {
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, Width, Height);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, Width, Height);
   }
 
   GLuint readbackFBO;

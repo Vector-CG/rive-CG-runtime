@@ -17,7 +17,8 @@ GLuint RenderTargetGL::dstColorTexture()
     m_dstColorTexture = glutils::Texture();
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, m_dstColorTexture);
-    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, width(), height());
+    // CG: upstream is GL_RGBA8.
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, width(), height());
   }
   return m_dstColorTexture;
 }
@@ -42,6 +43,39 @@ void RenderTargetGL::bindDstColorFramebuffer(GLenum target)
 }
 
 TextureRenderTargetGL::~TextureRenderTargetGL() {}
+
+void TextureRenderTargetGL::setTargetTexture(GLuint externalTextureID)
+{
+#if defined(DEBUG) && defined(RIVE_DESKTOP_GL)
+  // CG: Shaders access this texture as rgba16f, and GL gives undefined results
+  // instead of an error when the format is different.
+  if (externalTextureID != 0 && glGetTexLevelParameteriv != nullptr)
+  {
+    GLint previousTexture, format = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousTexture);
+    glBindTexture(GL_TEXTURE_2D, externalTextureID);
+    glGetTexLevelParameteriv(
+        GL_TEXTURE_2D,
+        0,
+        GL_TEXTURE_INTERNAL_FORMAT,
+        &format);
+    glBindTexture(GL_TEXTURE_2D, previousTexture);
+    if (format != GL_RGBA16F)
+    {
+      fprintf(
+          stderr,
+          "TextureRenderTargetGL: the target texture must be GL_RGBA16F, but "
+          "its format is 0x%x.\n",
+          format);
+      assert(false);
+    }
+  }
+#endif
+  m_externalTextureID = externalTextureID;
+  m_externalTextureAttachmentDirty = true;
+  m_dsFBOExternalTextureAttachmentDirty = true;
+  m_webglPLSBindingsDirty = true;
+}
 
 void TextureRenderTargetGL::bindTextureFramebuffer(GLenum target)
 {
@@ -237,7 +271,7 @@ RenderTargetGL::MSAAResolveAction TextureRenderTargetGL::
       glRenderbufferStorageMultisample(
           GL_RENDERBUFFER,
           sampleCount,
-          GL_RGBA8,
+          GL_RGBA16F, // CG: upstream is GL_RGBA8.
           width(),
           height());
       glFramebufferRenderbuffer(
@@ -331,7 +365,8 @@ void FramebufferRenderTargetGL::allocateOffscreenTargetTexture()
     m_offscreenTargetTexture = glutils::Texture();
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, m_offscreenTargetTexture);
-    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, width(), height());
+    // CG: upstream is GL_RGBA8.
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, width(), height());
     m_textureRenderTarget.setTargetTexture(m_offscreenTargetTexture);
   }
 }

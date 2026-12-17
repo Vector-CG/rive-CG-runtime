@@ -46,6 +46,7 @@ struct Scene
   std::function<void(RenderContext*, Renderer*)> draw;
   std::function<double(int x)> ideal;
   double maxErrorIn10BitCodes;
+  bool rasterOrderingOnly = false;
 };
 
 int to10Bit(double value) { return static_cast<int>(std::lround(value * 1023)); }
@@ -77,6 +78,21 @@ void fillWithGradient(
                    colors.data(),
                    stops.data(),
                    colors.size()));
+  renderer->drawPath(renderPath.get(), paint.get());
+}
+
+void fillWithColor(
+    RenderContext* context,
+    Renderer* renderer,
+    ColorInt color,
+    float additiveness)
+{
+  RawPath path;
+  path.addRect({0, 0, Width, Height});
+  auto renderPath = context->makeRenderPath(path, FillRule::clockwise);
+  auto paint = context->makeRenderPaint();
+  paint->color(color);
+  paint->additiveness(additiveness);
   renderer->drawPath(renderPath.get(), paint.get());
 }
 
@@ -251,6 +267,18 @@ int main()
          return 1 - std::pow(1 - unit(x) * LayerAlpha / 255, LayerCount);
        },
        4},
+      // White added to white has to stay white, so a translucent black layer on
+      // top darkens it as usual. The other modes blend straight into the float
+      // target, which lets colours go past 1.
+      {"additive, then a dark layer",
+       [](RenderContext* context, Renderer* renderer) {
+         fillWithColor(context, renderer, 0xffffffff, 0);
+         fillWithColor(context, renderer, 0xffffffff, 1);
+         fillWithColor(context, renderer, 0x80000000, 0);
+       },
+       [](int) { return 1 - 128 / 255.; },
+       1,
+       true},
   };
 
   int failures = 0;
@@ -266,6 +294,11 @@ int main()
       printf("%s\n", mode.name);
       for (const Scene& scene : scenes)
       {
+        if (scene.rasterOrderingOnly &&
+            mode.expected != InterlockMode::rasterOrdering)
+        {
+          continue;
+        }
         const std::vector<float> actual = render(context.get(), mode, scene);
         if (context->frameInterlockMode() != mode.expected)
         {

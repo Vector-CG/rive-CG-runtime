@@ -58,6 +58,11 @@ class RenderContextGLImpl::PLSImplRWTexture
   {
     assert(planeCount <= PLS_TRANSIENT_BACKING_MAX_PLANE_COUNT);
 
+    // CG: Reallocated at the new size the next time it's needed.
+    m_scratchColorTexture = glutils::Texture::Zero();
+    m_transientWidth = width;
+    m_transientHeight = height;
+
     if (width == 0 || height == 0 || planeCount == 0)
     {
       m_plsTransientBackingTexture = glutils::Texture::Zero();
@@ -191,7 +196,7 @@ class RenderContextGLImpl::PLSImplRWTexture
           GL_FALSE,
           0,
           GL_READ_WRITE,
-          GL_RGBA8);
+          GL_RGBA16F); // CG: upstream is GL_RGBA8.
     }
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_plsClearFBO);
@@ -253,15 +258,29 @@ class RenderContextGLImpl::PLSImplRWTexture
              desc.combinedShaderFeatures,
              gpu::ShaderFeatures::ENABLE_ADVANCED_BLEND)))
     {
+      // CG: 16-bit float doesn't fit in a 32-bit layer of
+      // m_plsTransientBackingTexture, which upstream uses here, so the scratch
+      // color gets its own texture.
+      if (m_scratchColorTexture == 0)
+      {
+        m_scratchColorTexture = glutils::Texture();
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, m_scratchColorTexture);
+        glTexStorage2D(
+            GL_TEXTURE_2D,
+            1,
+            GL_RGBA16F,
+            m_transientWidth,
+            m_transientHeight);
+      }
       glBindImageTexture(
           SCRATCH_COLOR_PLANE_IDX,
-          m_plsTransientBackingTexture,
+          m_scratchColorTexture,
           0,
           GL_FALSE,
-          nextTransientLayer,
+          0,
           GL_READ_WRITE,
-          (desc.interlockMode == gpu::InterlockMode::clockwise) ? GL_RGB10_A2
-                                                                : GL_RGBA8);
+          GL_RGBA16F);
       ++nextTransientLayer;
     }
     assert(nextTransientLayer <= m_plsTransientBackingPlaneCount);
@@ -341,6 +360,9 @@ private:
 
   glutils::Texture m_plsTransientBackingTexture = glutils::Texture::Zero();
   glutils::Texture m_atomicCoverageTexture = glutils::Texture::Zero();
+  glutils::Texture m_scratchColorTexture = glutils::Texture::Zero(); // CG
+  uint32_t m_transientWidth = 0;
+  uint32_t m_transientHeight = 0;
   glutils::Framebuffer m_plsClearFBO; // FBO solely for clearing PLS.
 
   RIVE_DEBUG_CODE(uint32_t m_plsTransientBackingPlaneCount = 0;)
