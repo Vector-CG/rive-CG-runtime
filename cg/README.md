@@ -387,6 +387,13 @@ includes a Rive header. If you move from upstream, also:
   [your own textures](#video-and-other-live-images).
 - Graphics themselves aren't HDR or wide colour. Colours from `.riv` files are
   sRGB and stop at graphics white. Only the app's textures go beyond it.
+- Decoded images take 8 bytes a pixel on the GPU (`GL_RGBA16F`), twice
+  upstream's 8-bit textures, plus a third more for mipmaps. A 1080p PNG takes
+  about 22 MB. Compressed KTX2 images (BC7, ETC2, ASTC) are decompressed when
+  they load, because the conversion to Rec.2020 can't keep the compression:
+  a 4K BC7 image grows from about 11 MB to about 90 MB. 8-bit storage would lose
+  colours (most come back wrong, by up to 21 levels), because the weakest channel
+  of a saturated colour needs more than 8 bits in Rec.2020.
 - Scripts that draw with the GPU directly (`ore`) write their colours as they
   are, so they look brighter than in the Rive editor.
 - Use the default render mode. The others have problems with float targets:
