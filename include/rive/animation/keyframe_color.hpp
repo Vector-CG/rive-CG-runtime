@@ -1,6 +1,7 @@
 #ifndef _RIVE_KEY_FRAME_COLOR_HPP_
 #define _RIVE_KEY_FRAME_COLOR_HPP_
 #include "rive/generated/animation/keyframe_color_base.hpp"
+#include "rive/shapes/paint/color.hpp"
 namespace rive
 {
 class KeyFrameColor : public KeyFrameColorBase
@@ -21,7 +22,7 @@ public:
 
   // Returns the data-bound value for this keyframe in the given instance
   // context if one exists, otherwise the authored value().
-  int effectiveValue(const LinearAnimationInstance* context) const;
+  ColorF effectiveValue(const LinearAnimationInstance* context) const;
 };
 } // namespace rive
 

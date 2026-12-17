@@ -1,4 +1,5 @@
 #include "rive/animation/blend_accumulator.hpp"
+#include "rive/color_property.hpp"
 #include "rive/animation/keyed_object.hpp"
 #include "rive/animation/linear_animation.hpp"
 #include "rive/artboard.hpp"
@@ -63,7 +64,8 @@ uint32_t BlendAccumulator::add(Core* object, int propertyKey, Kind kind)
     bits = (uint32_t)m_layer->strings.size();
     m_layer->strings.emplace_back();
   }
-  m_values.push_back({object, propertyKey, kind, 0, false, 0, 0.0f, bits});
+  m_values.push_back(
+      {object, propertyKey, kind, 0, false, 0, 0.0f, bits, ColorF(0)});
   if (m_values.size() * 2 > m_index.size())
   {
     m_index.assign(m_index.empty() ? 16 : m_index.size() * 2, 0);
@@ -177,9 +179,8 @@ void BlendAccumulator::load(Value& value, const Value* from)
                               : CoreRegistry::getDouble(object, propertyKey);
       break;
     case Kind::color:
-      value.bits = from != nullptr
-                       ? from->bits
-                       : CoreRegistry::getColor(object, propertyKey);
+      value.color = from != nullptr ? from->color
+                                    : getColorF(object, propertyKey);
       break;
     // Discrete values are only ever written whole; the current one is what
     // a write is compared against.
@@ -302,9 +303,12 @@ void BlendAccumulator::seedDouble(Core* object, int propertyKey, float value)
       ->doubleValue = value;
 }
 
-void BlendAccumulator::seedColor(Core* object, int propertyKey, ColorInt value)
+void BlendAccumulator::seedColor(
+    Core* object,
+    int propertyKey,
+    const ColorF& value)
 {
-  blendValue(object, propertyKey, Kind::color, true)->bits = value;
+  blendValue(object, propertyKey, Kind::color, true)->color = value;
 }
 
 bool BlendAccumulator::applyDouble(
@@ -340,12 +344,12 @@ bool BlendAccumulator::applyColor(
     Core* object,
     int propertyKey,
     float mix,
-    ColorInt value)
+    const ColorF& value)
 {
   if (m_layer == nullptr)
   {
     Value* current = blendValue(object, propertyKey, Kind::color, false);
-    current->bits = mix == 1.0f ? value : colorLerp(current->bits, value, mix);
+    current->color = colorLerp(current->color, value, mix);
     return true;
   }
   Value* current = layerValue(object, propertyKey);
@@ -353,9 +357,9 @@ bool BlendAccumulator::applyColor(
   {
     return false;
   }
-  ColorInt mixed = mix == 1.0f ? value : colorLerp(current->bits, value, mix);
-  bool changes = mixed != current->bits;
-  current->bits = mixed;
+  ColorF mixed = colorLerp(current->color, value, mix);
+  bool changes = mixed != current->color;
+  current->color = mixed;
   if (changes)
   {
     changed(*current);
@@ -424,7 +428,7 @@ void BlendAccumulator::set(const Value& value)
           value.doubleValue);
       break;
     case Kind::color:
-      CoreRegistry::setColor(value.object, value.propertyKey, value.bits);
+      setColorF(value.object, value.propertyKey, value.color);
       break;
     case Kind::uint:
       CoreRegistry::setUint(value.object, value.propertyKey, value.bits);
@@ -481,7 +485,7 @@ void BlendAccumulator::flush()
                                                   value.object,
                                                   value.propertyKey,
                                                   1.0f,
-                                                  value.bits)
+                                                  value.color)
                                             : m_parent->applyDouble(
                                                   value.object,
                                                   value.propertyKey,

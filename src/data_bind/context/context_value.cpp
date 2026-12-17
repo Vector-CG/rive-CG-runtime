@@ -45,7 +45,7 @@ DataBindContextValue::DataBindContextValue(DataBind* dataBind)
         break;
       case ViewModelInstanceColorBase::typeKey:
         m_dataValue = makeDataValue<DataValueColor>(
-            source->as<ViewModelInstanceColor>()->propertyValue());
+            source->as<ViewModelInstanceColor>()->propertyValueF());
         break;
       case ViewModelInstanceBooleanBase::typeKey:
         m_dataValue = makeDataValue<DataValueBoolean>(
@@ -118,8 +118,8 @@ void DataBindContextValue::syncSourceValue(DataBind* dataBind)
             source->as<ViewModelInstanceString>()->propertyValue());
         break;
       case ViewModelInstanceColorBase::typeKey:
-        m_dataValue->as<DataValueColor>()->value(
-            source->as<ViewModelInstanceColor>()->propertyValue());
+        m_dataValue->as<DataValueColor>()->valueF(
+            source->as<ViewModelInstanceColor>()->propertyValueF());
         break;
       case ViewModelInstanceBooleanBase::typeKey:
         m_dataValue->as<DataValueBoolean>()->value(

@@ -21,5 +21,5 @@ void ViewModelInstanceColor::propertyValueChanged()
 
 void ViewModelInstanceColor::applyValue(DataValueColor* dataValue)
 {
-  propertyValue(dataValue->value());
+  propertyValueF(dataValue->valueF());
 }

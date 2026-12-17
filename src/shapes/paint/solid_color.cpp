@@ -30,7 +30,7 @@ void SolidColor::renderOpacityChanged()
     return;
   }
   // CG: Not rounded to 8 bits, so slow fades stay smooth.
-  ColorF value = colorModulateOpacity(ColorF(colorValue()), renderOpacity());
+  ColorF value = colorModulateOpacity(colorValueF(), renderOpacity());
   renderPaint()->colorF(value);
   auto opacity = value.a;
   m_flags = ShapePaintMutator::Flags::none;
@@ -51,7 +51,7 @@ void SolidColor::renderOpacityChanged()
 void SolidColor::applyTo(RenderPaint* renderPaint, float opacityModifier)
 {
   renderPaint->colorF(colorModulateOpacity(
-      ColorF(colorValue()),
+      colorValueF(),
       renderOpacity() * opacityModifier));
 }
 

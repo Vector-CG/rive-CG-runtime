@@ -1,4 +1,5 @@
 #include "rive/data_bind/context/context_value_any.hpp"
+#include "rive/color_property.hpp"
 #include "rive/generated/core_registry.hpp"
 #include "rive/draw_rules.hpp"
 #include "rive/scripted/scripted_transition.hpp"
@@ -100,10 +101,10 @@ void DataBindContextValueAny::apply(
     case CoreColorType::id:
       if (dataValue->is<DataValueColor>())
       {
-        CoreRegistry::setColor(
+        setColorF(
             target,
             propertyKey,
-            dataValue->as<DataValueColor>()->value());
+            dataValue->as<DataValueColor>()->valueF());
       }
       break;
   }

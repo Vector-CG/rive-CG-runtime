@@ -3479,7 +3479,7 @@ static void modulatedDrawVisitor(
   }
   else if (property != nullptr && property->is<CustomPropertyColor>())
   {
-    ColorF color(property->as<CustomPropertyColor>()->propertyValue());
+    ColorF color = property->as<CustomPropertyColor>()->propertyValueF();
     own = {color.a, color.r, color.g, color.b};
   }
   else

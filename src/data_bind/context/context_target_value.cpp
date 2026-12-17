@@ -19,6 +19,7 @@
 #include "rive/core/field_types/core_uint_type.hpp"
 #include "rive/viewmodel/viewmodel_instance.hpp"
 #include "rive/viewmodel/viewmodel_instance_viewmodel.hpp"
+#include "rive/color_property.hpp"
 #include "rive/generated/core_registry.hpp"
 #include "rive/draw_rules.hpp"
 
@@ -370,10 +371,14 @@ bool DataBindContextTargetValue::syncTargetValue(DataBind* dataBind)
     break;
     case CoreColorType::id:
     {
-      auto value = CoreRegistry::getColor(
-          dataBind->target(),
-          dataBind->propertyKey());
-      return updateValue<DataValueColor, int>(value);
+      ColorF value = getColorF(dataBind->target(), dataBind->propertyKey());
+      auto targetValue = m_targetValue->as<DataValueColor>();
+      if (targetValue->valueF() == value)
+      {
+        return false;
+      }
+      targetValue->valueF(value);
+      return true;
     }
     break;
     case CoreDoubleType::id:

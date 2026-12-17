@@ -1,4 +1,5 @@
 #include "rive/animation/animation_reset.hpp"
+#include "rive/color_property.hpp"
 #include "rive/animation/blend_accumulator.hpp"
 #include "rive/animation/keyed_object.hpp"
 #include "rive/animation/keyed_property.hpp"
@@ -257,9 +258,9 @@ void AnimationReset::apply(Artboard* artboard, BlendAccumulator* accumulator)
                                               object,
                                               propertyKey,
                                               1.0f,
-                                              (ColorInt)(int)propertyValue))
+                                              ColorF((int)propertyValue)))
             {
-              CoreRegistry::setColor(object, propertyKey, propertyValue);
+              setColorF(object, propertyKey, ColorF((int)propertyValue));
             }
             break;
         }
@@ -281,7 +282,7 @@ void AnimationReset::seed(Artboard* artboard, BlendAccumulator& accumulator)
             accumulator.seedColor(
                 object,
                 propertyKey,
-                (ColorInt)(int)propertyValue);
+                ColorF((int)propertyValue));
             break;
         }
       });

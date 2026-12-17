@@ -1,5 +1,6 @@
 #include "rive/property_recorder.hpp"
 #include "rive/core/vector_binary_writer.hpp"
+#include "rive/color_property.hpp"
 #include "rive/generated/core_registry.hpp"
 #include "rive/artboard.hpp"
 #include "rive/animation/state_machine.hpp"
@@ -408,7 +409,7 @@ void PropertyRecorder::apply(Artboard* artboard)
         case CoreColorType::id:
         {
           auto propertyValue = m_binaryReader.readVarUint32();
-          CoreRegistry::setColor(object, propertyKey, propertyValue);
+          setColorF(object, propertyKey, ColorF(propertyValue));
           break;
         }
         case CoreUintType::id:

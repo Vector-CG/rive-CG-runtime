@@ -73,12 +73,16 @@ public:
 
   // Starts this frame's value for a property at its reset value.
   void seedDouble(Core* object, int propertyKey, float value);
-  void seedColor(Core* object, int propertyKey, ColorInt value);
+  void seedColor(Core* object, int propertyKey, const ColorF& value);
 
   // Mixes a keyframe value in. False when a layer mode accumulator doesn't
   // track the property, which the caller then applies to the object itself.
   bool applyDouble(Core* object, int propertyKey, float mix, float value);
-  bool applyColor(Core* object, int propertyKey, float mix, ColorInt value);
+  bool applyColor(
+      Core* object,
+      int propertyKey,
+      float mix,
+      const ColorF& value);
   // Writes a discrete value (a uint, id or bool, as bits), replacing what
   // was written before. False when the machine's accumulator doesn't track
   // the property; a blend state's forwards only the ones it tracks.
@@ -128,9 +132,10 @@ private:
     bool collecting;
     uint32_t frame;
     float doubleValue;
-    // A color, uint, id or bool, or a string's index in LayerMode::strings;
+    // A uint, id or bool, or a string's index in LayerMode::strings;
     // in an object's marker (see track), how many properties it has.
     uint32_t bits;
+    ColorF color; // CG: Not rounded to 8 bits.
   };
 
   // What only a layer mode accumulator needs.

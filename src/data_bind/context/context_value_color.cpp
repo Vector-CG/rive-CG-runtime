@@ -1,6 +1,6 @@
 #include "rive/data_bind/context/context_value_color.hpp"
 #include "rive/data_bind/data_values/data_value_color.hpp"
-#include "rive/generated/core_registry.hpp"
+#include "rive/color_property.hpp"
 
 using namespace rive;
 
@@ -15,9 +15,13 @@ void DataBindContextValueColor::apply(
     DataBind* dataBind)
 {
   syncSourceValue(dataBind);
-  auto value = calculateValue<DataValueColor, int>(
+  auto value = calculateDataValue<DataValueColor>(
       m_dataValue,
       isMainDirection,
       dataBind);
-  CoreRegistry::setColor(target, propertyKey, value);
+  setColorF(
+      target,
+      propertyKey,
+      value != nullptr ? value->as<DataValueColor>()->valueF()
+                       : ColorF(DataValueColor::defaultValue));
 }

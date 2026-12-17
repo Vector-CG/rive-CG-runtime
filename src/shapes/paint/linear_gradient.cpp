@@ -208,7 +208,7 @@ void LinearGradient::applyTo(RenderPaint* renderPaint, float opacityModifier)
 
   for (size_t i = 0; i < count; ++i)
   {
-    colors[i] = colorModulateOpacity(ColorF(m_stops[i]->colorValue()), ro);
+    colors[i] = colorModulateOpacity(m_stops[i]->colorValueF(), ro);
     stops[i] = std::max(0.0f, std::min(m_stops[i]->position(), 1.0f));
   }
 

@@ -5,12 +5,14 @@
 //   .\cg\build.ps1 release '--' precision
 //   .\tests\out\release\precision.exe
 
+#include "rive/animation/keyframe_color.hpp"
 #include "rive/math/raw_path.hpp"
 #include "rive/renderer/gl/render_context_gl_impl.hpp"
 #include "rive/renderer/gl/render_target_gl.hpp"
 #include "rive/renderer/render_context.hpp"
 #include "rive/renderer/rive_render_image.hpp"
 #include "rive/renderer/rive_renderer.hpp"
+#include "rive/shapes/paint/solid_color.hpp"
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -428,6 +430,32 @@ int main()
          });
        },
        unit,
+       1},
+      // Keyframes from one dark grey to another, halfway through a blend.
+      {"colour animation",
+       [](RenderContext* context, Renderer* renderer) {
+         KeyFrameColor from, to;
+         from.value(static_cast<int>(0xff101010));
+         to.value(static_cast<int>(0xff303030));
+         to.frame(60);
+         from.computeSeconds(60);
+         to.computeSeconds(60);
+         forEachStrip(renderer, [&](int x, float t) {
+           SolidColor color;
+           color.colorValue(static_cast<int>(0xff101010));
+           from.applyInterpolation(
+               &color,
+               SolidColor::colorValuePropertyKey,
+               t,
+               &to,
+               .5f,
+               nullptr);
+           auto paint = context->makeRenderPaint();
+           color.applyTo(paint.get(), 1);
+           renderer->drawPath(makeStrip(context, x).get(), paint.get());
+         });
+       },
+       [=](int x) { return (16 + 16 * unit(x)) / 255; },
        1},
   };
 

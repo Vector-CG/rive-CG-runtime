@@ -105,7 +105,7 @@ private:
     rcp<ViewModelInstanceValue> to;
     float number = 0.0f;
     uint32_t index = 0;
-    int color = 0;
+    ColorF color = ColorF(0);
     bool boolean = false;
     std::string string;
 

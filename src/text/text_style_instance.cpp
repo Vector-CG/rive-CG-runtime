@@ -76,8 +76,8 @@ void copyValue(
           from->as<ViewModelInstanceString>()->propertyValue());
       break;
     case InputKind::color:
-      to->as<ViewModelInstanceColor>()->propertyValue(
-          from->as<ViewModelInstanceColor>()->propertyValue());
+      to->as<ViewModelInstanceColor>()->propertyValueF(
+          from->as<ViewModelInstanceColor>()->propertyValueF());
       break;
     case InputKind::enumValue:
       to->as<ViewModelInstanceEnum>()->propertyValue(
@@ -341,7 +341,7 @@ bool TextStyleInstance::InputLink::differs() const
     case InputKind::string:
       return value->as<ViewModelInstanceString>()->propertyValue() != string;
     case InputKind::color:
-      return value->as<ViewModelInstanceColor>()->propertyValue() != color;
+      return value->as<ViewModelInstanceColor>()->propertyValueF() != color;
     case InputKind::enumValue:
       return value->as<ViewModelInstanceEnum>()->propertyValue() != index;
     case InputKind::trigger:
@@ -370,7 +370,7 @@ void TextStyleInstance::InputLink::record()
       string = value->as<ViewModelInstanceString>()->propertyValue();
       break;
     case InputKind::color:
-      color = value->as<ViewModelInstanceColor>()->propertyValue();
+      color = value->as<ViewModelInstanceColor>()->propertyValueF();
       break;
     case InputKind::enumValue:
       index = value->as<ViewModelInstanceEnum>()->propertyValue();
