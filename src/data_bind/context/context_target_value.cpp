@@ -371,6 +371,7 @@ bool DataBindContextTargetValue::syncTargetValue(DataBind* dataBind)
     break;
     case CoreColorType::id:
     {
+      // CG: Compared and stored in float.
       ColorF value = getColorF(dataBind->target(), dataBind->propertyKey());
       auto targetValue = m_targetValue->as<DataValueColor>();
       if (targetValue->valueF() == value)

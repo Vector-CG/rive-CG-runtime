@@ -742,6 +742,7 @@ bool RenderContext::LogicalFlush::allocateGradient(
         // Handle ramps with a single stop.
         colors[std::min<size_t>(1, stopCount - 1)]};
     uint32_t rampTexelsIdx;
+    // CG: Keyed by the float ramp itself.
     auto iter = m_perFrame->m_simpleGradients.find(colorRamp);
     if (iter != m_perFrame->m_simpleGradients.end())
     {
@@ -4035,6 +4036,7 @@ gpu::DrawBatch& RenderContext::LogicalFlush::pushImageRectDraw(
         gradientY);
   }
 
+  // CG: Tints are float, and converted to Rec.2020 on OpenGL.
   m_ctx->m_imageRectInstanceData.emplace_back(
       draw->viewMatrix(),
       ColorForShaders(draw->modulatedColor(), m_ctx->platformFeatures()),

@@ -11,23 +11,7 @@ public:
   constexpr static int defaultValue = 0;
 
   // CG: The color without rounding to 8 bits.
-  using BindablePropertyColorBase::propertyValue;
-  void propertyValue(int value) { propertyValueF(ColorF(value)); }
-  ColorF propertyValueF() const { return m_unrounded.get(propertyValue()); }
-  void propertyValueF(const ColorF& value)
-  {
-    m_unrounded.set(
-        value,
-        propertyValue(),
-        [this](int rounded) { BindablePropertyColorBase::propertyValue(rounded); },
-        [this] {
-          propertyValueChanged();
-          notifyPropertyChanged(propertyValuePropertyKey);
-        });
-  }
-
-private:
-  UnroundedColor m_unrounded;
+  RIVE_UNROUNDED_COLOR_PROPERTY(BindablePropertyColorBase, propertyValue)
 };
 } // namespace rive
 

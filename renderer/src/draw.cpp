@@ -1167,6 +1167,7 @@ PathDraw::PathDraw(
   assert(paint != nullptr);
 
   if (paint->getIsOpaque() && modulatedOpacity >= 1.0f &&
+      // CG: The modulated color is float.
       modulatedColor.a >= 1.0f &&
       // Inkbleed strokes introduce coverage, which is no longer opaque.
       !(m_coverageType == CoverageType::inkbleed && paint->getIsStroked()))

@@ -15,6 +15,7 @@ LoadStoreActionsEXT BuildLoadActionsEXT(
   LoadStoreActionsEXT actions = LoadStoreActionsEXT::clearCoverage;
   if (desc.colorLoadAction == LoadAction::clear)
   {
+    // CG: Rive works in Rec.2020.
     UnpackClearColorToRec2020(desc.colorClearValue, clearColor4f->data());
     actions |= LoadStoreActionsEXT::clearColor;
   }

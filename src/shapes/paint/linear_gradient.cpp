@@ -201,6 +201,7 @@ void LinearGradient::applyTo(RenderPaint* renderPaint, float opacityModifier)
   const auto count = m_stops.size();
 
   // need some temporary storage. Allocate enough for both arrays
+  // CG: Float colors, then the stops, in one buffer.
   static_assert(sizeof(ColorF) == 4 * sizeof(float));
   m_colorStorage.resize(count * 5);
   ColorF* colors = reinterpret_cast<ColorF*>(m_colorStorage.data());

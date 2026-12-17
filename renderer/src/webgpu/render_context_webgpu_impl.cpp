@@ -849,6 +849,7 @@ public:
         },
         {
             .format = wgpu::VertexFormat::Uint32x4,
+            // CG: Float colors, in a second attribute.
             .offset = offsetof(gpu::GradientSpan, color0),
             .shaderLocation = 1,
         },

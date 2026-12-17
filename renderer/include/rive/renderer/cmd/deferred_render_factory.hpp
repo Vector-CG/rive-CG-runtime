@@ -163,6 +163,7 @@ public:
         m_canvasRegistry);
   }
 
+  // CG: Gradients are recorded in float. The 8-bit versions are below.
   rcp<RenderShader> makeLinearGradientF(
       float sx,
       float sy,
@@ -191,50 +192,6 @@ public:
         a.generation,
         &m_buffer,
         &m_shaderIds);
-  }
-
-  rcp<RenderShader> makeLinearGradient(
-      float sx,
-      float sy,
-      float ex,
-      float ey,
-      const ColorInt colors[],
-      const float stops[],
-      size_t count) override
-  {
-    return makeLinearGradientF(
-        sx,
-        sy,
-        ex,
-        ey,
-        toFloat(colors, count).data(),
-        stops,
-        count);
-  }
-
-  rcp<RenderShader> makeRadialGradient(
-      float cx,
-      float cy,
-      float radius,
-      const ColorInt colors[],
-      const float stops[],
-      size_t count) override
-  {
-    return makeRadialGradientF(
-        cx,
-        cy,
-        radius,
-        toFloat(colors, count).data(),
-        stops,
-        count);
-  }
-
-  rcp<RenderShader> makeAngularGradient(
-      const ColorInt colors[],
-      const float stops[],
-      size_t count) override
-  {
-    return makeAngularGradientF(toFloat(colors, count).data(), stops, count);
   }
 
   rcp<RenderShader> makeRadialGradientF(
@@ -286,6 +243,51 @@ public:
         a.generation,
         &m_buffer,
         &m_shaderIds);
+  }
+
+  // CG: The 8-bit versions convert, and record the float ones above.
+  rcp<RenderShader> makeLinearGradient(
+      float sx,
+      float sy,
+      float ex,
+      float ey,
+      const ColorInt colors[],
+      const float stops[],
+      size_t count) override
+  {
+    return makeLinearGradientF(
+        sx,
+        sy,
+        ex,
+        ey,
+        toFloat(colors, count).data(),
+        stops,
+        count);
+  }
+
+  rcp<RenderShader> makeRadialGradient(
+      float cx,
+      float cy,
+      float radius,
+      const ColorInt colors[],
+      const float stops[],
+      size_t count) override
+  {
+    return makeRadialGradientF(
+        cx,
+        cy,
+        radius,
+        toFloat(colors, count).data(),
+        stops,
+        count);
+  }
+
+  rcp<RenderShader> makeAngularGradient(
+      const ColorInt colors[],
+      const float stops[],
+      size_t count) override
+  {
+    return makeAngularGradientF(toFloat(colors, count).data(), stops, count);
   }
 
   rcp<RenderBuffer> makeRenderBuffer(

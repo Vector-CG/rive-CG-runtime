@@ -531,6 +531,7 @@ public:
       m_headlessRenderTexture = glutils::Texture();
       glActiveTexture(GL_TEXTURE0);
       glBindTexture(GL_TEXTURE_2D, m_headlessRenderTexture);
+      // CG: TextureRenderTargetGL needs GL_RGBA16F.
       glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, width, height);
     }
     else

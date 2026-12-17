@@ -24,23 +24,7 @@ public:
   void applyValue(DataValueColor*);
 
   // CG: The color without rounding to 8 bits.
-  using ViewModelInstanceColorBase::propertyValue;
-  void propertyValue(int value) { propertyValueF(ColorF(value)); }
-  ColorF propertyValueF() const { return m_unrounded.get(propertyValue()); }
-  void propertyValueF(const ColorF& value)
-  {
-    m_unrounded.set(
-        value,
-        propertyValue(),
-        [this](int rounded) { ViewModelInstanceColorBase::propertyValue(rounded); },
-        [this] {
-          propertyValueChanged();
-          notifyPropertyChanged(propertyValuePropertyKey);
-        });
-  }
-
-private:
-  UnroundedColor m_unrounded;
+  RIVE_UNROUNDED_COLOR_PROPERTY(ViewModelInstanceColorBase, propertyValue)
 };
 } // namespace rive
 

@@ -755,6 +755,7 @@ private:
         .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE,
     };
 
+    // CG: Gradient spans carry float colors in a second attribute.
     VkVertexInputAttributeDescription vertexAttributeDescriptions[] = {
         {
             .location = 0,

@@ -179,6 +179,7 @@ void BlendAccumulator::load(Value& value, const Value* from)
                               : CoreRegistry::getDouble(object, propertyKey);
       break;
     case Kind::color:
+      // CG: Colors blend in float.
       value.color = from != nullptr ? from->color
                                     : getColorF(object, propertyKey);
       break;

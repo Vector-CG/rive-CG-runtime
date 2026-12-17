@@ -160,6 +160,7 @@ public:
     }
     emitU8(RenderCmd::paintStyle, m_state.style);
   }
+  // CG: Paint colors are recorded in float.
   void color(ColorInt v) override { colorF(ColorF(v)); }
   void colorF(const ColorF& v) override
   {

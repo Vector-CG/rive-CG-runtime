@@ -95,6 +95,7 @@ ColorInt colorLerp(ColorInt from, ColorInt to, float mix)
       lerp(colorBlue(from), colorBlue(to), mix));
 }
 
+// CG: Float color helpers.
 // Same argument order as opacityToAlpha(), so NaN clamps the same way.
 static float clamp01(float x) { return std::max(0.0f, std::min(1.0f, x)); }
 

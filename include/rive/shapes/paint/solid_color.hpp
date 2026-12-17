@@ -10,22 +10,6 @@ class SolidColor : public SolidColorBase, public ShapePaintMutator
 public:
   StatusCode onAddedDirty(CoreContext* context) override;
   void applyTo(RenderPaint* renderPaint, float opacityModifier) override;
-
-  // CG: The color without rounding to 8 bits.
-  using SolidColorBase::colorValue;
-  void colorValue(int value) override { colorValueF(ColorF(value)); }
-  ColorF colorValueF() const { return m_unrounded.get(colorValue()); }
-  void colorValueF(const ColorF& value)
-  {
-    m_unrounded.set(
-        value,
-        colorValue(),
-        [this](int rounded) { SolidColorBase::colorValue(rounded); },
-        [this] {
-          colorValueChanged();
-          notifyPropertyChanged(colorValuePropertyKey);
-        });
-  }
 #ifdef WITH_RIVE_EDITOR
   // Editor: when our parent ShapePaint resolves (initial coop
   // hydration with late parent, or user re-parenting), retry
@@ -40,8 +24,8 @@ protected:
   void renderOpacityChanged() override;
   void colorValueChanged() override;
 
-private:
-  UnroundedColor m_unrounded;
+  // CG: The color without rounding to 8 bits.
+  RIVE_UNROUNDED_COLOR_PROPERTY(SolidColorBase, colorValue, override)
 };
 } // namespace rive
 

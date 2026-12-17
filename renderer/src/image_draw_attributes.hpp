@@ -28,6 +28,7 @@ static constexpr auto ImageDrawInstanceBaseAttributes = std::array{
         GLSL_a_imageDrawTranslates,
     },
     VertexAttribute{
+        // CG: A float4 tint, which moves every offset after it.
         // m_modulatedColor
         VertexElementFormat::float4,
         ImageDrawInstanceBase::FirstAttribIdx + 3,

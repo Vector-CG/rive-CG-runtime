@@ -73,6 +73,7 @@ public:
       uint32_t indexCount,
       rcp<ImageMeshInstances>) override;
   void modulateOpacity(float opacity) override;
+  // CG: Color modulation is float.
   void modulateColor(ColorInt color, bool replace = false) override
   {
     modulateColorF(ColorF(color), replace);

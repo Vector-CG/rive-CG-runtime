@@ -19,6 +19,7 @@ rcp<RiveRenderPaint> RiveRenderPaint::clone() const
   return r;
 }
 
+// CG: Was color(ColorInt), which now calls this.
 void RiveRenderPaint::colorF(const ColorF& color)
 {
   m_data.m_paintType = gpu::PaintType::solidColor;

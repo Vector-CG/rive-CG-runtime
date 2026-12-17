@@ -41,6 +41,7 @@ rcp<RenderShader> RiveRenderFactory::makeAngularGradient(
   return gpu::Gradient::MakeAngular(colors, stops, count);
 }
 
+// CG: Float versions of the gradient factories.
 rcp<RenderShader> RiveRenderFactory::makeLinearGradientF(
     float sx,
     float sy,

@@ -1558,6 +1558,7 @@ void rive::drawColorGlyphLayer(
     ColorInt color = layer.paintType == PaintType::solid || layer.stops.empty()
                          ? layer.color
                          : layer.stops.front().color;
+    // CG: Float colors.
     paint->colorF(colorModulateOpacity(ColorF(color), opacity));
     renderer->drawPath(
         factory->makeRenderPath(layer.path, FillRule::nonZero).get(),

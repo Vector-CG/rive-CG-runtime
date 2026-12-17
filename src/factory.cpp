@@ -12,6 +12,8 @@
 
 using namespace rive;
 
+// CG: Float gradient factories. A Factory that doesn't override them gets
+// 8-bit colors.
 static std::vector<ColorInt> round_colors(const ColorF colors[], size_t count)
 {
   std::vector<ColorInt> rounded(count);

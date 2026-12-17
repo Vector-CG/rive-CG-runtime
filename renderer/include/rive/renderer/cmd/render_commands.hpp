@@ -238,6 +238,7 @@ struct PaintU8POD
 
 struct PaintColorPOD
 {
+  // CG: Recorded in float, which changes the command's size.
   RenderHandle paint;
   ColorF color;
 };
@@ -396,6 +397,7 @@ struct OpacityPOD
 
 struct ModulateColorPOD
 {
+  // CG: Recorded in float.
   ColorF color;
   uint32_t replace;
 };

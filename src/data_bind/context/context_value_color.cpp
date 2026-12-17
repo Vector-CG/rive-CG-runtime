@@ -19,6 +19,7 @@ void DataBindContextValueColor::apply(
       m_dataValue,
       isMainDirection,
       dataBind);
+  // CG: Applied in float.
   setColorF(
       target,
       propertyKey,

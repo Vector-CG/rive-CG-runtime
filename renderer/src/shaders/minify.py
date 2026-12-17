@@ -177,6 +177,7 @@ def t_error(tok):
     raise Exception("Illegal character '%s' at line %d" % (tok.value[0], tok.lexer.lineno))
 
 # identifier names that cannot be renamed
+# CG: rgba16f added, or float storage is renamed and renders black.
 glsl_reserved = {
     'EmitStreamVertex', 'EmitVertex', 'EndPrimitive', 'EndStreamPrimitive',
     '__VERSION__', '__pixel_localEXT', '__pixel_local_inEXT',

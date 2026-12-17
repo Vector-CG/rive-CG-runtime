@@ -60,6 +60,7 @@ private:
       glGenTextures(1, &tex);
       glActiveTexture(GL_TEXTURE0);
       glBindTexture(GL_TEXTURE_2D, tex);
+      // CG: TextureRenderTargetGL needs GL_RGBA16F.
       glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, 256, 256);
       m_renderImage = rive::make_rcp<rive::RiveRenderImage>(
           renderContextImpl->adoptImageTexture(width, height, tex));

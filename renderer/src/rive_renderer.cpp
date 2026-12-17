@@ -244,6 +244,7 @@ void RiveRenderer::copyColorModulationTo(RiveRenderer* dst) const
                                                       .modulatedColor;
 }
 
+// CG: Was modulateColor(ColorInt), which now calls this.
 void RiveRenderer::modulateColorF(const ColorF& color, bool replace)
 {
   RenderState& state = m_renderStateStack.back();

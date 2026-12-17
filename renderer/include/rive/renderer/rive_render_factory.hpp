@@ -38,6 +38,7 @@ public:
       const float stops[],     // [count]
       size_t count) override;
 
+  // CG: Float versions of the gradient factories.
   rcp<RenderShader> makeLinearGradientF(
       float sx,
       float sy,

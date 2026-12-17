@@ -35,6 +35,7 @@ static bool validate_gradient_stops(
   return true;
 }
 
+// CG: The factories take ColorInt or ColorF, and store float colors.
 template <typename ColorT>
 rcp<Gradient> Gradient::MakeLinear(
     float sx,
@@ -202,6 +203,7 @@ rcp<Gradient> Gradient::MakeAngular(
       0.0f)); // coeffZ
 }
 
+// CG: Both kinds of color.
 template rcp<Gradient> Gradient::MakeLinear(
     float,
     float,
@@ -245,6 +247,7 @@ bool Gradient::isOpaque() const
 {
   if (m_isOpaque == gpu::TriState::unknown)
   {
+    // CG: Colors are float.
     m_isOpaque = gpu::TriState::yes;
     for (size_t i = 0; i < m_count; ++i)
     {

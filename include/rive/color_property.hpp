@@ -45,6 +45,30 @@ private:
   ColorF m_color = ColorF(0, 0, 0, 0);
 };
 
+// CG: Adds a float version of the color property 'name' to a class whose base
+// is 'Base': name##F() gets and sets it without rounding to 8 bits, and the
+// int setter goes through it. Pass 'override' after the name if Base's int
+// setter is virtual. Put it last in the class: it ends with a private member.
+#define RIVE_UNROUNDED_COLOR_PROPERTY(Base, name, ...)                         \
+public:                                                                        \
+  using Base::name;                                                            \
+  void name(int value) __VA_ARGS__ { name##F(ColorF(value)); }                 \
+  ColorF name##F() const { return m_unrounded.get(name()); }                   \
+  void name##F(const ColorF& value)                                            \
+  {                                                                            \
+    m_unrounded.set(                                                           \
+        value,                                                                 \
+        name(),                                                                \
+        [this](int rounded) { Base::name(rounded); },                          \
+        [this] {                                                               \
+          name##Changed();                                                     \
+          notifyPropertyChanged(name##PropertyKey);                            \
+        });                                                                    \
+  }                                                                            \
+                                                                               \
+private:                                                                       \
+  UnroundedColor m_unrounded;
+
 // CG: CoreRegistry::getColor() and setColor() without rounding to 8 bits, for
 // the properties that support it.
 ColorF getColorF(Core* object, int propertyKey);

@@ -8,22 +8,6 @@ class GradientStop : public GradientStopBase
 {
 public:
   StatusCode onAddedDirty(CoreContext* context) override;
-
-  // CG: The color without rounding to 8 bits.
-  using GradientStopBase::colorValue;
-  void colorValue(int value) override { colorValueF(ColorF(value)); }
-  ColorF colorValueF() const { return m_unrounded.get(colorValue()); }
-  void colorValueF(const ColorF& value)
-  {
-    m_unrounded.set(
-        value,
-        colorValue(),
-        [this](int rounded) { GradientStopBase::colorValue(rounded); },
-        [this] {
-          colorValueChanged();
-          notifyPropertyChanged(colorValuePropertyKey);
-        });
-  }
 #ifdef WITH_RIVE_EDITOR
   void editorParentChanged(ContainerComponent* from, ContainerComponent* to)
       override;
@@ -33,8 +17,8 @@ protected:
   void colorValueChanged() override;
   void positionChanged() override;
 
-private:
-  UnroundedColor m_unrounded;
+  // CG: The color without rounding to 8 bits.
+  RIVE_UNROUNDED_COLOR_PROPERTY(GradientStopBase, colorValue, override)
 };
 } // namespace rive
 

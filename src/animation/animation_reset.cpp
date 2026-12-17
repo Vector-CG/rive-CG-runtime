@@ -260,6 +260,7 @@ void AnimationReset::apply(Artboard* artboard, BlendAccumulator* accumulator)
                                               1.0f,
                                               ColorF((int)propertyValue)))
             {
+              // CG: Through the float setter. The recorded value is still 8-bit.
               setColorF(object, propertyKey, ColorF((int)propertyValue));
             }
             break;

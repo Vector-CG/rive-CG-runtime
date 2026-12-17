@@ -463,6 +463,7 @@ void SplicedStream::transcode(const SplicedFrame::View& frame)
         emit(type, c);
         break;
       }
+      // CG: Gradient colors are recorded in float, in all three cases below.
       case RenderCmd::makeLinearGradient:
       {
         auto c = reader.read<LinearGradientPOD>();

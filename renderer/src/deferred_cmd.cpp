@@ -226,6 +226,7 @@ void replayRenderCommands(
       }
       case RenderCmd::makeLinearGradient:
       {
+        // CG: Gradient colors, paint colors and modulation are recorded in float.
         auto c = reader.read<LinearGradientPOD>();
         const ColorF* colors = reinterpret_cast<const ColorF*>(
             reader
