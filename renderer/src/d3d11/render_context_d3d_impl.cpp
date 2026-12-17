@@ -316,7 +316,8 @@ void addInstanceElements(StackVector<D3D11_INPUT_ELEMENT_DESC, N>& layoutDesc)
         .SemanticIndex = 0,
         .Format = getDXGIFormat(attribute.format),
         .InputSlot = IMAGE_DRAW_INSTANCE_DATA_SLOT,
-        .AlignedByteOffset = D3D11_APPEND_ALIGNED_ELEMENT,
+        // CG: The instance data has padding, so don't assume it's packed.
+        .AlignedByteOffset = attribute.byteOffset,
         .InputSlotClass = D3D11_INPUT_PER_INSTANCE_DATA,
         .InstanceDataStepRate = 1,
     });
