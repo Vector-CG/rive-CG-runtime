@@ -57,6 +57,9 @@ class RenderContextGLImpl::PLSImplRWTexture
       uint32_t planeCount) override
   {
     assert(planeCount <= PLS_TRANSIENT_BACKING_MAX_PLANE_COUNT);
+    // CG: The count includes the scratch color, which has its own texture here,
+    // so only coverage and clip need layers.
+    planeCount = std::min(planeCount, 2u);
 
     // CG: Reallocated at the new size the next time it's needed.
     m_scratchColorTexture = glutils::Texture::Zero();
@@ -281,7 +284,6 @@ class RenderContextGLImpl::PLSImplRWTexture
           0,
           GL_READ_WRITE,
           GL_RGBA16F);
-      ++nextTransientLayer;
     }
     assert(nextTransientLayer <= m_plsTransientBackingPlaneCount);
 
