@@ -7,6 +7,7 @@
 #include "rive/core/binary_writer.hpp"
 #include "rive/core/vector_binary_writer.hpp"
 #include "rive/core/binary_data_reader.hpp"
+#include "rive/shapes/paint/color.hpp" // CG
 
 namespace rive
 {
@@ -19,7 +20,10 @@ private:
   VectorBinaryWriter m_binaryWriter;
   BinaryDataReader m_binaryReader;
   std::vector<uint8_t> m_WriteBuffer;
-  // Calls visit(object, propertyKey, value) for every stored value.
+  // CG: Each color written, in order, without rounding to 8 bits. The
+  // buffer keeps upstream's layout, one float per value.
+  std::vector<ColorF> m_colors;
+  // Calls visit(object, propertyKey, value, color) for every stored value.
   template <typename Visit>
   void forEachValue(Artboard* artboard, Visit&& visit);
 

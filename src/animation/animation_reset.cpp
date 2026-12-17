@@ -36,7 +36,11 @@ void AnimationReset::writePropertyValue(float value)
   m_binaryWriter.writeFloat(value);
 }
 
-void AnimationReset::clear() { m_binaryWriter.clear(); }
+void AnimationReset::clear()
+{
+  m_binaryWriter.clear();
+  m_colors.clear(); // CG
+}
 
 namespace
 {
@@ -190,13 +194,16 @@ void AnimationReset::build(
           {
             if (auto first = keyedProperty->first())
             {
-              writePropertyValue((float)first->as<KeyFrameColor>()->value());
+              auto value = first->as<KeyFrameColor>()->value();
+              writePropertyValue((float)value);
+              m_colors.push_back(ColorF(value)); // CG
             }
           }
           else
           {
             writePropertyValue(
                 (float)CoreRegistry::getColor(component, propertyKey));
+            m_colors.push_back(getColorF(component, propertyKey)); // CG
           }
           break;
       }
@@ -221,6 +228,7 @@ void AnimationReset::forEachValue(Artboard* artboard, Visit&& visit)
     return;
   }
   m_binaryReader.reset(&m_WriteBuffer.front());
+  size_t colorIndex = 0; // CG
   while (!m_binaryReader.isEOF())
   {
     auto objectId = m_binaryReader.readVarUint32();
@@ -231,7 +239,17 @@ void AnimationReset::forEachValue(Artboard* artboard, Visit&& visit)
     {
       auto propertyKey = m_binaryReader.readVarUint32();
       auto propertyValue = m_binaryReader.readFloat32();
-      visit(object, propertyKey, propertyValue);
+      // CG: Colors come from m_colors, unrounded. A reset written only
+      // through writePropertyValue has none, so falls back to the float.
+      ColorF color(0, 0, 0, 0);
+      if (CoreRegistry::propertyFieldId(propertyKey) == CoreColorType::id)
+      {
+        color = colorIndex < m_colors.size()
+                    ? m_colors[colorIndex]
+                    : ColorF((ColorInt)(int64_t)propertyValue);
+        colorIndex++;
+      }
+      visit(object, propertyKey, propertyValue, color);
       currentPropertyIndex++;
     }
   }
@@ -241,7 +259,10 @@ void AnimationReset::apply(Artboard* artboard, BlendAccumulator* accumulator)
 {
   forEachValue(
       artboard,
-      [accumulator](Core* object, uint32_t propertyKey, float propertyValue) {
+      [accumulator](Core* object,
+                    uint32_t propertyKey,
+                    float propertyValue,
+                    const ColorF& color) {
         switch (CoreRegistry::propertyFieldId(propertyKey))
         {
           case CoreDoubleType::id:
@@ -253,15 +274,11 @@ void AnimationReset::apply(Artboard* artboard, BlendAccumulator* accumulator)
             }
             break;
           case CoreColorType::id:
-            // The same conversion setColor makes.
-            if (accumulator == nullptr || !accumulator->applyColor(
-                                              object,
-                                              propertyKey,
-                                              1.0f,
-                                              ColorF((int)propertyValue)))
+            // CG: The float color, through the float setter.
+            if (accumulator == nullptr ||
+                !accumulator->applyColor(object, propertyKey, 1.0f, color))
             {
-              // CG: Through the float setter. The recorded value is still 8-bit.
-              setColorF(object, propertyKey, ColorF((int)propertyValue));
+              setColorF(object, propertyKey, color);
             }
             break;
         }
@@ -272,18 +289,18 @@ void AnimationReset::seed(Artboard* artboard, BlendAccumulator& accumulator)
 {
   forEachValue(
       artboard,
-      [&](Core* object, uint32_t propertyKey, float propertyValue) {
+      [&](Core* object,
+          uint32_t propertyKey,
+          float propertyValue,
+          const ColorF& color) {
         switch (CoreRegistry::propertyFieldId(propertyKey))
         {
           case CoreDoubleType::id:
             accumulator.seedDouble(object, propertyKey, propertyValue);
             break;
           case CoreColorType::id:
-            // The same conversion apply() makes through setColor.
-            accumulator.seedColor(
-                object,
-                propertyKey,
-                ColorF((int)propertyValue));
+            // CG: The float color, as apply() sets it.
+            accumulator.seedColor(object, propertyKey, color);
             break;
         }
       });

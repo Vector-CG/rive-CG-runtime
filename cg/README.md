@@ -385,6 +385,9 @@ includes a Rive header. If you move from upstream, also:
   scripts, and decoded images. Everything Rive computes from them is float. For
   images with more than 8 bits, use
   [your own textures](#video-and-other-live-images).
+- State machine conditions compare colours in 8-bit, as the editor does. A
+  colour partway through a tween counts as equal to its target once it rounds
+  to it.
 - Graphics themselves aren't HDR or wide colour. Colours from `.riv` files are
   sRGB and stop at graphics white. Only the app's textures go beyond it.
 - Decoded images take 8 bytes a pixel on the GPU (`GL_RGBA16F`), twice
@@ -528,3 +531,7 @@ failures on Windows:
   `echo_show_demo`, `virtualize_blendmode`, `advance_blend_mode-inputs` and
   `advance_blend_mode-vms`. Ours differ by one or two 8-bit steps, and draw
   shapes that 8-bit opacity would have rounded to invisible.
+- Recordings that caught upstream's animation reset changing colours:
+  `rewards_demo` and `inventory_demo_test_v2`. Upstream stores a colour as one
+  float, which can't hold 32 bits, so the blue channel of a translucent colour
+  comes back wrong (`0x80ff2040` becomes `0x80ff2000`). Ours comes back exactly.
