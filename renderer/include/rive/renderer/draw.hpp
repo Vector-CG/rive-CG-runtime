@@ -283,7 +283,7 @@ public:
       FillRule,
       const RiveRenderPaint*,
       float modulatedOpacity,
-      ColorInt modulatedColor,
+      const ColorF& modulatedColor,
       std::optional<IAABB> pixelBounds = {});
 
   // True if a path can (and must) be discarded because it tessellates to zero
@@ -350,7 +350,7 @@ public:
       FillRule,
       const RiveRenderPaint*,
       float modulatedOpacity,
-      ColorInt modulatedColor,
+      const ColorF& modulatedColor,
       CoverageType,
       const RenderContext::FrameDescriptor&);
 
@@ -638,12 +638,12 @@ public:
       rcp<Texture>,
       rcp<const Gradient>,
       const ImageSampler imageSampler,
-      ColorInt modulatedColor,
+      const ColorF& modulatedColor,
       const Mat2D& imageMatrix,
       const Mat2D& gradientMatrix,
       const Mat2D& inverseGradientTransform);
 
-  ColorInt modulatedColor() const { return m_modulatedColor; }
+  const ColorF& modulatedColor() const { return m_modulatedColor; }
   const Mat2D& gradientMatrix() const { return m_gradientMatrix; }
   const Mat2D& inverseGradientTransform() const
   {
@@ -662,7 +662,7 @@ public:
   const ColorRampLocation& rampLocation() const { return m_rampLocation; }
 
 protected:
-  const ColorInt m_modulatedColor;
+  const ColorF m_modulatedColor;
   const Mat2D m_imageMatrix;
   const Mat2D m_gradientMatrix;
   const Mat2D m_inverseGradientTransform;
@@ -715,11 +715,11 @@ public:
       rcp<RenderBuffer> uvBuffer,
       rcp<RenderBuffer> indexBuffer,
       uint32_t indexCount,
-      ColorInt modulatedColor,
+      const ColorF& modulatedColor,
       const Vec2D& uvTranslate,
       const Vec2D& uvScale);
 
-  ColorInt modulatedColor() const { return m_modulatedColor; }
+  const ColorF& modulatedColor() const { return m_modulatedColor; }
   Vec2D uvTranslate() const { return m_uvTranslate; }
   Vec2D uvScale() const { return m_uvScale; }
 
@@ -729,7 +729,7 @@ public:
       uint32_t zIndex) override;
 
 private:
-  const ColorInt m_modulatedColor;
+  const ColorF m_modulatedColor;
   const Vec2D m_uvTranslate;
   const Vec2D m_uvScale;
 };
@@ -748,12 +748,12 @@ public:
       rcp<RenderBuffer> indexBuffer,
       uint32_t indexCount,
       rcp<ImageMeshInstances> instances,
-      ColorInt modulatedColor,
+      const ColorF& modulatedColor,
       float modulatedOpacity);
 
   const ImageMeshInstances& instances() const { return *m_instancesRef; }
 
-  ColorInt modulatedColor() const { return m_modulatedColor; }
+  const ColorF& modulatedColor() const { return m_modulatedColor; }
   float modulatedOpacity() const { return m_modulatedOpacity; }
 
   gpu::DrawBatch* pushToRenderContext(
@@ -772,7 +772,7 @@ public:
 
 private:
   ImageMeshInstances* const m_instancesRef;
-  const ColorInt m_modulatedColor;
+  const ColorF m_modulatedColor;
   const float m_modulatedOpacity;
   RIVE_DEBUG_CODE(size_t m_editCount = 0;)
 };

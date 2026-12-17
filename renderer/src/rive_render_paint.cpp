@@ -19,7 +19,7 @@ rcp<RiveRenderPaint> RiveRenderPaint::clone() const
   return r;
 }
 
-void RiveRenderPaint::color(ColorInt color)
+void RiveRenderPaint::colorF(const ColorF& color)
 {
   m_data.m_paintType = gpu::PaintType::solidColor;
   m_data.m_simpleValue.color = color;
@@ -34,12 +34,12 @@ void RiveRenderPaint::shader(rcp<RenderShader> shader)
   // m_simpleValue.colorRampLocation is unused at this level. A new location
   // for a this gradient's color ramp will decided by the render context every
   // frame.
-  m_data.m_simpleValue.color = 0xff000000;
+  m_data.m_simpleValue.color = ColorF(0xff000000);
 }
 
 rcp<gpu::Gradient> RiveRenderPaint::getModulatedGradient(
     float opacity,
-    ColorInt color) const
+    const ColorF& color) const
 {
   if (m_data.m_gradient)
   {
@@ -68,7 +68,9 @@ void RiveRenderPaint::modulatedImage(
 void RiveRenderPaint::image(rcp<gpu::Texture> imageTexture, float opacity)
 {
   m_data.m_paintType = gpu::PaintType::solidColor;
-  m_data.m_simpleValue.color = colorModulateOpacity(0xFFFFFFFF, opacity);
+  m_data.m_simpleValue.color = colorModulateOpacity(
+      ColorF(0xFFFFFFFF),
+      opacity);
   m_data.m_gradient.reset();
   m_data.m_imageTexture = std::move(imageTexture);
 }
@@ -105,7 +107,7 @@ bool RiveRenderPaint::getIsOpaque() const
   switch (m_data.m_paintType)
   {
     case gpu::PaintType::solidColor:
-      return colorAlpha(m_data.m_simpleValue.color) == 0xff;
+      return m_data.m_simpleValue.color.a >= 1.0f;
     case gpu::PaintType::linearGradient:
     case gpu::PaintType::radialGradient:
     case gpu::PaintType::angularGradient:

@@ -163,12 +163,12 @@ public:
         m_canvasRegistry);
   }
 
-  rcp<RenderShader> makeLinearGradient(
+  rcp<RenderShader> makeLinearGradientF(
       float sx,
       float sy,
       float ex,
       float ey,
-      const ColorInt colors[],
+      const ColorF colors[],
       const float stops[],
       size_t count) override
   {
@@ -193,11 +193,55 @@ public:
         &m_shaderIds);
   }
 
+  rcp<RenderShader> makeLinearGradient(
+      float sx,
+      float sy,
+      float ex,
+      float ey,
+      const ColorInt colors[],
+      const float stops[],
+      size_t count) override
+  {
+    return makeLinearGradientF(
+        sx,
+        sy,
+        ex,
+        ey,
+        toFloat(colors, count).data(),
+        stops,
+        count);
+  }
+
   rcp<RenderShader> makeRadialGradient(
       float cx,
       float cy,
       float radius,
       const ColorInt colors[],
+      const float stops[],
+      size_t count) override
+  {
+    return makeRadialGradientF(
+        cx,
+        cy,
+        radius,
+        toFloat(colors, count).data(),
+        stops,
+        count);
+  }
+
+  rcp<RenderShader> makeAngularGradient(
+      const ColorInt colors[],
+      const float stops[],
+      size_t count) override
+  {
+    return makeAngularGradientF(toFloat(colors, count).data(), stops, count);
+  }
+
+  rcp<RenderShader> makeRadialGradientF(
+      float cx,
+      float cy,
+      float radius,
+      const ColorF colors[],
       const float stops[],
       size_t count) override
   {
@@ -221,8 +265,8 @@ public:
         &m_shaderIds);
   }
 
-  rcp<RenderShader> makeAngularGradient(
-      const ColorInt colors[],
+  rcp<RenderShader> makeAngularGradientF(
+      const ColorF colors[],
       const float stops[],
       size_t count) override
   {
@@ -420,21 +464,32 @@ protected:
   std::unordered_map<RenderHandle, rcp<DeferredRenderImage>> m_unsized;
 
 private:
-  // colors[count] (ColorInt) and stops[count] (float), each its own blob.
+  static std::vector<ColorF> toFloat(const ColorInt colors[], size_t count)
+  {
+    std::vector<ColorF> out;
+    out.reserve(count);
+    for (size_t i = 0; i < count; ++i)
+    {
+      out.emplace_back(colors[i]);
+    }
+    return out;
+  }
+
+  // colors[count] (ColorF) and stops[count] (float), each its own blob.
   struct GradientBlobs
   {
     uint64_t colorsOffset;
     uint64_t stopsOffset;
   };
   GradientBlobs appendGradientStops(
-      const ColorInt colors[],
+      const ColorF colors[],
       const float stops[],
       size_t count)
   {
     GradientBlobs g;
     g.colorsOffset = m_buffer.appendBlob(
         colors,
-        static_cast<uint32_t>(count * sizeof(ColorInt)));
+        static_cast<uint32_t>(count * sizeof(ColorF)));
     g.stopsOffset = m_buffer.appendBlob(
         stops,
         static_cast<uint32_t>(count * sizeof(float)));
@@ -652,6 +707,10 @@ public:
         OpacityPOD{opacity});
   }
   void modulateColor(ColorInt color, bool replace) override
+  {
+    modulateColorF(ColorF(color), replace);
+  }
+  void modulateColorF(const ColorF& color, bool replace) override
   {
     if (!route())
     {

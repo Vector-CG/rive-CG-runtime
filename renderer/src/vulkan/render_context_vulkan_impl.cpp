@@ -755,18 +755,27 @@ private:
         .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE,
     };
 
-    VkVertexInputAttributeDescription vertexAttributeDescription = {
-        .location = 0,
-        .binding = 0,
-        .format = VK_FORMAT_R32G32B32A32_UINT,
+    VkVertexInputAttributeDescription vertexAttributeDescriptions[] = {
+        {
+            .location = 0,
+            .binding = 0,
+            .format = VK_FORMAT_R32G32B32A32_UINT,
+        },
+        {
+            .location = 1,
+            .binding = 0,
+            .format = VK_FORMAT_R32G32B32A32_UINT,
+            .offset = offsetof(gpu::GradientSpan, color0),
+        },
     };
 
     VkPipelineVertexInputStateCreateInfo pipelineVertexInputStateCreateInfo = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
         .vertexBindingDescriptionCount = 1,
         .pVertexBindingDescriptions = &vertexInputBindingDescription,
-        .vertexAttributeDescriptionCount = 1,
-        .pVertexAttributeDescriptions = &vertexAttributeDescription,
+        .vertexAttributeDescriptionCount = std::size(
+            vertexAttributeDescriptions),
+        .pVertexAttributeDescriptions = vertexAttributeDescriptions,
     };
 
     VkGraphicsPipelineCreateInfo pipelineCreateInfo = {

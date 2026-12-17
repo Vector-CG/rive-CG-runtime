@@ -3479,12 +3479,8 @@ static void modulatedDrawVisitor(
   }
   else if (property != nullptr && property->is<CustomPropertyColor>())
   {
-    ColorInt color = property->as<CustomPropertyColor>()->propertyValue();
-    own = {
-        colorOpacity(color),
-        colorRed(color) / 255.0f,
-        colorGreen(color) / 255.0f,
-        colorBlue(color) / 255.0f};
+    ColorF color(property->as<CustomPropertyColor>()->propertyValue());
+    own = {color.a, color.r, color.g, color.b};
   }
   else
   {
@@ -3493,15 +3489,12 @@ static void modulatedDrawVisitor(
     return;
   }
   std::array<float, 4> outer = modulated->level;
-  unsigned int channels[4];
   for (size_t i = 0; i < own.size(); i++)
   {
     modulated->level[i] = outer[i] * own[i];
-    channels[i] = (unsigned int)std::lround(modulated->level[i] * 255.0f);
   }
-  renderer->modulateColor(
-      colorARGB(channels[0], channels[1], channels[2], channels[3]),
-      true);
+  const std::array<float, 4>& argb = modulated->level;
+  renderer->modulateColorF(ColorF(argb[1], argb[2], argb[3], argb[0]), true);
   drawable->draw(renderer);
   modulated->level = outer;
 }

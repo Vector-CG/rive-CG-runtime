@@ -58,7 +58,7 @@ protected:
       RenderPaint* renderPaint,
       Vec2D start,
       Vec2D end,
-      const ColorInt[],
+      const ColorF[],
       const float[],
       size_t count) const;
 
@@ -69,7 +69,8 @@ private:
   std::vector<GradientStop*> m_stops;
   Node* m_shapePaintContainer = nullptr;
   PointDeformer* m_deformer = nullptr;
-  std::vector<ColorInt> m_colorStorage;
+  // CG: Scratch space for the colors (ColorF) followed by the stops.
+  std::vector<float> m_colorStorage;
 };
 } // namespace rive
 

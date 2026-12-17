@@ -41,6 +41,37 @@ rcp<RenderShader> RiveRenderFactory::makeAngularGradient(
   return gpu::Gradient::MakeAngular(colors, stops, count);
 }
 
+rcp<RenderShader> RiveRenderFactory::makeLinearGradientF(
+    float sx,
+    float sy,
+    float ex,
+    float ey,
+    const ColorF colors[], // [count]
+    const float stops[],   // [count]
+    size_t count)
+{
+  return gpu::Gradient::MakeLinear(sx, sy, ex, ey, colors, stops, count);
+}
+
+rcp<RenderShader> RiveRenderFactory::makeRadialGradientF(
+    float cx,
+    float cy,
+    float radius,
+    const ColorF colors[], // [count]
+    const float stops[],   // [count]
+    size_t count)
+{
+  return gpu::Gradient::MakeRadial(cx, cy, radius, colors, stops, count);
+}
+
+rcp<RenderShader> RiveRenderFactory::makeAngularGradientF(
+    const ColorF colors[], // [count]
+    const float stops[],   // [count]
+    size_t count)
+{
+  return gpu::Gradient::MakeAngular(colors, stops, count);
+}
+
 rcp<RenderPath> RiveRenderFactory::makeRenderPath(
     RawPath& rawPath,
     FillRule fillRule)

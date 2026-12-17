@@ -473,7 +473,7 @@ void SplicedStream::transcode(const SplicedFrame::View& frame)
         }
         c.id = made.id;
         c.generation = made.generation;
-        c.blobOffset = blob(c.blobOffset, uint64_t(c.count) * sizeof(ColorInt));
+        c.blobOffset = blob(c.blobOffset, uint64_t(c.count) * sizeof(ColorF));
         c.stopsOffset = blob(c.stopsOffset, uint64_t(c.count) * sizeof(float));
         emit(type, c);
         break;
@@ -488,7 +488,7 @@ void SplicedStream::transcode(const SplicedFrame::View& frame)
         }
         c.id = made.id;
         c.generation = made.generation;
-        c.blobOffset = blob(c.blobOffset, uint64_t(c.count) * sizeof(ColorInt));
+        c.blobOffset = blob(c.blobOffset, uint64_t(c.count) * sizeof(ColorF));
         c.stopsOffset = blob(c.stopsOffset, uint64_t(c.count) * sizeof(float));
         emit(type, c);
         break;
@@ -503,7 +503,7 @@ void SplicedStream::transcode(const SplicedFrame::View& frame)
         }
         c.id = made.id;
         c.generation = made.generation;
-        c.blobOffset = blob(c.blobOffset, uint64_t(c.count) * sizeof(ColorInt));
+        c.blobOffset = blob(c.blobOffset, uint64_t(c.count) * sizeof(ColorF));
         c.stopsOffset = blob(c.stopsOffset, uint64_t(c.count) * sizeof(float));
         emit(type, c);
         break;

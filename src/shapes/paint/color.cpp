@@ -94,4 +94,49 @@ ColorInt colorLerp(ColorInt from, ColorInt to, float mix)
       lerp(colorGreen(from), colorGreen(to), mix),
       lerp(colorBlue(from), colorBlue(to), mix));
 }
+
+// Same argument order as opacityToAlpha(), so NaN clamps the same way.
+static float clamp01(float x) { return std::max(0.0f, std::min(1.0f, x)); }
+
+ColorInt ColorF::toInt() const
+{
+  return colorARGB(
+      opacityToAlpha(a),
+      opacityToAlpha(r),
+      opacityToAlpha(g),
+      opacityToAlpha(b));
+}
+
+ColorF colorModulateOpacity(const ColorF& value, float opacity)
+{
+  return ColorF(value.r, value.g, value.b, clamp01(value.a * opacity));
+}
+
+ColorF colorModulate(const ColorF& value, const ColorF& color, float opacity)
+{
+  return ColorF(
+      value.r * color.r,
+      value.g * color.g,
+      value.b * color.b,
+      clamp01(value.a * color.a * opacity));
+}
+
+static float lerp(float a, float b, float mix)
+{
+  // Exact when a == b, so an opaque color stays opaque.
+  return clamp01(a + (b - a) * mix);
+}
+
+ColorF colorLerp(const ColorF& from, const ColorF& to, float mix)
+{
+  if (mix == 1.0f)
+  {
+    return to;
+  }
+  return ColorF(
+      lerp(from.r, to.r, mix),
+      lerp(from.g, to.g, mix),
+      lerp(from.b, to.b, mix),
+      lerp(from.a, to.a, mix));
+}
 } // namespace rive

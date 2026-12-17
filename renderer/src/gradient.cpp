@@ -8,8 +8,7 @@ namespace rive::gpu
 {
 // Ensure the given gradient stops are in a format expected by PLS.
 static bool validate_gradient_stops(
-    const ColorInt colors[], // [count]
-    const float stops[],     // [count]
+    const float stops[], // [count]
     size_t count)
 {
   // Stops cannot be empty.
@@ -36,23 +35,24 @@ static bool validate_gradient_stops(
   return true;
 }
 
+template <typename ColorT>
 rcp<Gradient> Gradient::MakeLinear(
     float sx,
     float sy,
     float ex,
     float ey,
-    const ColorInt colors[], // [count]
-    const float stops[],     // [count]
+    const ColorT colors[], // [count]
+    const float stops[],   // [count]
     size_t count)
 {
-  if (!validate_gradient_stops(colors, stops, count))
+  if (!validate_gradient_stops(stops, count))
   {
     return nullptr;
   }
 
   float2 start = {sx, sy};
   float2 end = {ex, ey};
-  GradDataArray<ColorInt> newColors(colors, count);
+  GradDataArray<ColorF> newColors(colors, count);
   GradDataArray<float> newStops(stops, count);
 
   // If the stops don't begin and end on 0 and 1, transform the gradient so
@@ -94,7 +94,7 @@ rcp<Gradient> Gradient::MakeLinear(
         newStops[i] = fminf(newStops[i], newStops[i + 1]);
       }
     }
-    assert(validate_gradient_stops(newColors.get(), newStops.get(), count));
+    assert(validate_gradient_stops(newStops.get(), count));
   }
 
   float2 v = end - start;
@@ -109,20 +109,21 @@ rcp<Gradient> Gradient::MakeLinear(
       -simd::dot(v, start)));
 }
 
+template <typename ColorT>
 rcp<Gradient> Gradient::MakeRadial(
     float cx,
     float cy,
     float radius,
-    const ColorInt colors[], // [count]
-    const float stops[],     // [count]
+    const ColorT colors[], // [count]
+    const float stops[],   // [count]
     size_t count)
 {
-  if (!validate_gradient_stops(colors, stops, count))
+  if (!validate_gradient_stops(stops, count))
   {
     return nullptr;
   }
 
-  GradDataArray<ColorInt> newColors(colors, count);
+  GradDataArray<ColorF> newColors(colors, count);
   GradDataArray<float> newStops(stops, count);
 
   // If the stops don't end on 1, scale the gradient so they do. This allows
@@ -164,7 +165,7 @@ rcp<Gradient> Gradient::MakeRadial(
       }
     }
 
-    assert(validate_gradient_stops(newColors.get(), newStops.get(), count));
+    assert(validate_gradient_stops(newStops.get(), count));
   }
 
   return rcp(new Gradient(
@@ -177,17 +178,18 @@ rcp<Gradient> Gradient::MakeRadial(
       radius));
 }
 
+template <typename ColorT>
 rcp<Gradient> Gradient::MakeAngular(
-    const ColorInt colors[], // [count]
-    const float stops[],     // [count]
+    const ColorT colors[], // [count]
+    const float stops[],   // [count]
     size_t count)
 {
-  if (!validate_gradient_stops(colors, stops, count))
+  if (!validate_gradient_stops(stops, count))
   {
     return nullptr;
   }
 
-  GradDataArray<ColorInt> newColors(colors, count);
+  GradDataArray<ColorF> newColors(colors, count);
   GradDataArray<float> newStops(stops, count);
 
   return rcp(new Gradient(
@@ -200,25 +202,66 @@ rcp<Gradient> Gradient::MakeAngular(
       0.0f)); // coeffZ
 }
 
+template rcp<Gradient> Gradient::MakeLinear(
+    float,
+    float,
+    float,
+    float,
+    const ColorInt[],
+    const float[],
+    size_t);
+template rcp<Gradient> Gradient::MakeLinear(
+    float,
+    float,
+    float,
+    float,
+    const ColorF[],
+    const float[],
+    size_t);
+template rcp<Gradient> Gradient::MakeRadial(
+    float,
+    float,
+    float,
+    const ColorInt[],
+    const float[],
+    size_t);
+template rcp<Gradient> Gradient::MakeRadial(
+    float,
+    float,
+    float,
+    const ColorF[],
+    const float[],
+    size_t);
+template rcp<Gradient> Gradient::MakeAngular(
+    const ColorInt[],
+    const float[],
+    size_t);
+template rcp<Gradient> Gradient::MakeAngular(
+    const ColorF[],
+    const float[],
+    size_t);
+
 bool Gradient::isOpaque() const
 {
   if (m_isOpaque == gpu::TriState::unknown)
   {
-    ColorInt allColors = ~0;
-    for (int i = 0; i < m_count; ++i)
+    m_isOpaque = gpu::TriState::yes;
+    for (size_t i = 0; i < m_count; ++i)
     {
-      allColors &= m_colors[i];
+      if (m_colors[i].a < 1.0f)
+      {
+        m_isOpaque = gpu::TriState::no;
+        break;
+      }
     }
-    m_isOpaque = colorAlpha(allColors) == 0xff ? gpu::TriState::yes
-                                               : gpu::TriState::no;
   }
   return m_isOpaque == gpu::TriState::yes;
 }
 
-rcp<Gradient> Gradient::getModulated(float opacity, ColorInt color) const
+rcp<Gradient> Gradient::getModulated(float opacity, const ColorF& color) const
 {
   // Fast path: no modulation needed
-  if (opacity == 1.0f && color == 0xFFFFFFFF)
+  if (opacity == 1.0f && color == ColorF(0xFFFFFFFF))
   {
     return ref_rcp(const_cast<Gradient*>(this));
   }
@@ -231,7 +274,7 @@ rcp<Gradient> Gradient::getModulated(float opacity, ColorInt color) const
   }
 
   // Create new modulated gradient
-  GradDataArray<ColorInt> newColors(m_count);
+  GradDataArray<ColorF> newColors(m_count);
   for (size_t i = 0; i < m_count; ++i)
   {
     newColors[i] = colorModulate(m_colors[i], color, opacity);

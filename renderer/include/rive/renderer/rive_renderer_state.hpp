@@ -21,7 +21,7 @@ struct RiveRendererState
   // The context's clipEpoch() when clipRectInverseMatrix was made.
   uint32_t clipRectEpoch = 0;
   float modulatedOpacity = 1.0f;
-  ColorInt modulatedColor = 0xFFFFFFFF;
+  ColorF modulatedColor = ColorF(0xFFFFFFFF);
 
   // The pixel bounds for all clipping (clip rects *and* clip paths),
   // which defaults to a maximally-large rectangle

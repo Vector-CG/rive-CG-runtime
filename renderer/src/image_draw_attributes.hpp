@@ -28,8 +28,8 @@ static constexpr auto ImageDrawInstanceBaseAttributes = std::array{
         GLSL_a_imageDrawTranslates,
     },
     VertexAttribute{
-        // m_opacity/m_modulatedColor
-        VertexElementFormat::uint32,
+        // m_modulatedColor
+        VertexElementFormat::float4,
         ImageDrawInstanceBase::FirstAttribIdx + 3,
         12 * sizeof(float),
         GLSL_a_imageDrawModulatedColor,
@@ -38,21 +38,21 @@ static constexpr auto ImageDrawInstanceBaseAttributes = std::array{
         // m_clipID
         VertexElementFormat::uint32,
         ImageDrawInstanceBase::FirstAttribIdx + 4,
-        13 * sizeof(float),
+        16 * sizeof(float),
         GLSL_a_imageDrawClipID,
     },
     VertexAttribute{
         // m_blendMode
         VertexElementFormat::uint32,
         ImageDrawInstanceBase::FirstAttribIdx + 5,
-        14 * sizeof(float),
+        17 * sizeof(float),
         GLSL_a_imageDrawBlendMode,
     },
     VertexAttribute{
         // m_zIndex
         VertexElementFormat::uint32,
         ImageDrawInstanceBase::FirstAttribIdx + 6,
-        15 * sizeof(float),
+        18 * sizeof(float),
         GLSL_a_imageDrawZIndex,
     },
 };
@@ -72,28 +72,28 @@ static constexpr auto ImageRectInstanceAttributes = std::apply(
               // m_imageMatrix
               VertexElementFormat::float4,
               BaseIndex + 0,
-              16 * sizeof(float),
+              20 * sizeof(float),
               GLSL_a_imageRectImageMatrix,
           },
           VertexAttribute{
               // m_gradientMatrix
               VertexElementFormat::float4,
               BaseIndex + 1,
-              20 * sizeof(float),
+              24 * sizeof(float),
               GLSL_a_imageRectGradientMatrix,
           },
           VertexAttribute{
               // packed: m_imageTranslate and m_gradientTranslate
               VertexElementFormat::float4,
               BaseIndex + 2,
-              24 * sizeof(float),
+              28 * sizeof(float),
               GLSL_a_imageRectImageAndGradientTranslates,
           },
           VertexAttribute{// packed: m_gradTextureHorizontalSpan,
                           // m_gradTextureY, m_gradientType
                           VertexElementFormat::float4,
                           BaseIndex + 3,
-                          28 * sizeof(float),
+                          32 * sizeof(float),
                           GLSL_a_imageRectPackedGradientData},
       };
     },
@@ -111,7 +111,7 @@ static constexpr auto ImageMeshInstanceAttributes = std::apply(
               // packed: m_uvTranslate (x,y), m_uvScale (x,y)
               VertexElementFormat::float4,
               BaseIndex + 0,
-              16 * sizeof(float),
+              20 * sizeof(float),
               GLSL_a_imageMeshUVTransform,
           },
       };

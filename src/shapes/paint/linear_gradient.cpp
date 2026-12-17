@@ -142,11 +142,11 @@ void LinearGradient::update(ComponentDirt value)
     applyTo(renderPaint(), 1.0f);
     m_flags = ShapePaintMutator::Flags::none;
     const auto count = m_stops.size();
-    ColorInt* colors = m_colorStorage.data();
+    const ColorF* colors = reinterpret_cast<const ColorF*>(
+        m_colorStorage.data());
     for (size_t i = 0; i < count; ++i)
     {
-      auto colorValue = colors[i];
-      auto opacity = colorOpacity(colorValue);
+      auto opacity = colors[i].a;
       if (opacity > 0.0f)
       {
         m_flags |= ShapePaintMutator::Flags::visible;
@@ -201,14 +201,14 @@ void LinearGradient::applyTo(RenderPaint* renderPaint, float opacityModifier)
   const auto count = m_stops.size();
 
   // need some temporary storage. Allocate enough for both arrays
-  assert(sizeof(ColorInt) == sizeof(float));
-  m_colorStorage.resize(count * 2);
-  ColorInt* colors = m_colorStorage.data();
-  float* stops = (float*)colors + count;
+  static_assert(sizeof(ColorF) == 4 * sizeof(float));
+  m_colorStorage.resize(count * 5);
+  ColorF* colors = reinterpret_cast<ColorF*>(m_colorStorage.data());
+  float* stops = m_colorStorage.data() + count * 4;
 
   for (size_t i = 0; i < count; ++i)
   {
-    colors[i] = colorModulateOpacity(m_stops[i]->colorValue(), ro);
+    colors[i] = colorModulateOpacity(ColorF(m_stops[i]->colorValue()), ro);
     stops[i] = std::max(0.0f, std::min(m_stops[i]->position(), 1.0f));
   }
 
@@ -219,12 +219,12 @@ void LinearGradient::makeGradient(
     RenderPaint* renderPaint,
     Vec2D start,
     Vec2D end,
-    const ColorInt colors[],
+    const ColorF colors[],
     const float stops[],
     size_t count) const
 {
   auto factory = artboard()->factory();
-  renderPaint->shader(factory->makeLinearGradient(
+  renderPaint->shader(factory->makeLinearGradientF(
       start.x,
       start.y,
       end.x,

@@ -375,7 +375,10 @@ VERTEX_MAIN(@drawVertexMain, Attrs, attrs, _vertexIdx, _instanceIdx)
     // Unpack the paint once we have a position.
     if (paintType == SOLID_COLOR_PAINT_TYPE)
     {
-      v_paint = float4(unpackUnorm4x8(simplePaintValue));
+      // CG: Solid colors are stored in float, in place of the paint matrix.
+      v_paint = uintBitsToFloat(STORAGE_BUFFER_LOAD4(
+          @pathBuffer,
+          pathID * PATH_DATA_ELEMENT_COUNT + 3u));
       if (paintHasAdvancedBlend)
       {
         // Advanced blends take an unmultiplied color, so coverage only

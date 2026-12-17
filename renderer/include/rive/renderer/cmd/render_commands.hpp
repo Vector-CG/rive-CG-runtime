@@ -239,7 +239,7 @@ struct PaintU8POD
 struct PaintColorPOD
 {
   RenderHandle paint;
-  uint32_t color;
+  ColorF color;
 };
 
 struct PaintFloatPOD
@@ -396,7 +396,7 @@ struct OpacityPOD
 
 struct ModulateColorPOD
 {
-  ColorInt color;
+  ColorF color;
   uint32_t replace;
 };
 

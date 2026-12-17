@@ -227,11 +227,11 @@ void replayRenderCommands(
       case RenderCmd::makeLinearGradient:
       {
         auto c = reader.read<LinearGradientPOD>();
-        const ColorInt* colors = reinterpret_cast<const ColorInt*>(
+        const ColorF* colors = reinterpret_cast<const ColorF*>(
             reader
                 .blobAt(
                     c.blobOffset,
-                    c.count * static_cast<uint32_t>(sizeof(ColorInt)))
+                    c.count * static_cast<uint32_t>(sizeof(ColorF)))
                 .data());
         const float* stops = reinterpret_cast<const float*>(
             reader
@@ -245,7 +245,7 @@ void replayRenderCommands(
         }
         shaders.set(
             c.id,
-            factory->makeLinearGradient(
+            factory->makeLinearGradientF(
                 c.sx,
                 c.sy,
                 c.ex,
@@ -259,11 +259,11 @@ void replayRenderCommands(
       case RenderCmd::makeRadialGradient:
       {
         auto c = reader.read<RadialGradientPOD>();
-        const ColorInt* colors = reinterpret_cast<const ColorInt*>(
+        const ColorF* colors = reinterpret_cast<const ColorF*>(
             reader
                 .blobAt(
                     c.blobOffset,
-                    c.count * static_cast<uint32_t>(sizeof(ColorInt)))
+                    c.count * static_cast<uint32_t>(sizeof(ColorF)))
                 .data());
         const float* stops = reinterpret_cast<const float*>(
             reader
@@ -277,7 +277,7 @@ void replayRenderCommands(
         }
         shaders.set(
             c.id,
-            factory->makeRadialGradient(
+            factory->makeRadialGradientF(
                 c.cx,
                 c.cy,
                 c.radius,
@@ -290,11 +290,11 @@ void replayRenderCommands(
       case RenderCmd::makeAngularGradient:
       {
         auto c = reader.read<AngularGradientPOD>();
-        const ColorInt* colors = reinterpret_cast<const ColorInt*>(
+        const ColorF* colors = reinterpret_cast<const ColorF*>(
             reader
                 .blobAt(
                     c.blobOffset,
-                    c.count * static_cast<uint32_t>(sizeof(ColorInt)))
+                    c.count * static_cast<uint32_t>(sizeof(ColorF)))
                 .data());
         const float* stops = reinterpret_cast<const float*>(
             reader
@@ -308,7 +308,7 @@ void replayRenderCommands(
         }
         shaders.set(
             c.id,
-            factory->makeAngularGradient(colors, stops, c.count),
+            factory->makeAngularGradientF(colors, stops, c.count),
             c.generation);
         break;
       }
@@ -445,7 +445,7 @@ void replayRenderCommands(
             {
               const PaintShadow& sh = table.paintShadows[c.id];
               fresh->style(static_cast<RenderPaintStyle>(sh.style));
-              fresh->color(sh.color);
+              fresh->colorF(sh.color);
               fresh->thickness(sh.thickness);
               fresh->join(static_cast<StrokeJoin>(sh.join));
               fresh->cap(static_cast<StrokeCap>(sh.cap));
@@ -603,7 +603,7 @@ void replayRenderCommands(
         auto c = reader.read<PaintColorPOD>();
         if (auto* pt = paint(c.paint))
         {
-          pt->color(c.color);
+          pt->colorF(c.color);
           table.paintShadows[c.paint].color = c.color;
         }
         break;
@@ -930,7 +930,7 @@ void replayRenderCommands(
         auto c = reader.read<ModulateColorPOD>();
         if (cur)
         {
-          cur->modulateColor(c.color, c.replace != 0);
+          cur->modulateColorF(c.color, c.replace != 0);
         }
         break;
       }

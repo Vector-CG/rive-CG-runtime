@@ -12,6 +12,60 @@
 
 using namespace rive;
 
+static std::vector<ColorInt> round_colors(const ColorF colors[], size_t count)
+{
+  std::vector<ColorInt> rounded(count);
+  for (size_t i = 0; i < count; ++i)
+  {
+    rounded[i] = colors[i].toInt();
+  }
+  return rounded;
+}
+
+rcp<RenderShader> Factory::makeLinearGradientF(
+    float sx,
+    float sy,
+    float ex,
+    float ey,
+    const ColorF colors[],
+    const float stops[],
+    size_t count)
+{
+  return makeLinearGradient(
+      sx,
+      sy,
+      ex,
+      ey,
+      round_colors(colors, count).data(),
+      stops,
+      count);
+}
+
+rcp<RenderShader> Factory::makeRadialGradientF(
+    float cx,
+    float cy,
+    float radius,
+    const ColorF colors[],
+    const float stops[],
+    size_t count)
+{
+  return makeRadialGradient(
+      cx,
+      cy,
+      radius,
+      round_colors(colors, count).data(),
+      stops,
+      count);
+}
+
+rcp<RenderShader> Factory::makeAngularGradientF(
+    const ColorF colors[],
+    const float stops[],
+    size_t count)
+{
+  return makeAngularGradient(round_colors(colors, count).data(), stops, count);
+}
+
 rcp<RenderPath> Factory::makeRenderPath(const AABB& r)
 {
   RawPath rawPath;

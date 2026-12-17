@@ -233,7 +233,10 @@ VERTEX_MAIN(@drawVertexMain, Attrs, attrs, _vertexID, _instanceID)
   // Unpack the paint once we have a position.
   if (paintType == SOLID_COLOR_PAINT_TYPE)
   {
-    v_paint = float4(unpackUnorm4x8(paintData.y));
+    // CG: Solid colors are stored in float, in place of the paint matrix.
+    v_paint = uintBitsToFloat(STORAGE_BUFFER_LOAD4(
+        @pathBuffer,
+        pathID * PATH_DATA_ELEMENT_COUNT + 3u));
   }
   #if defined(@ENABLE_CLIPPING) && !defined(@FEATHER_ATLAS_BLIT)
   else if (@ENABLE_CLIPPING && paintType == CLIP_UPDATE_PAINT_TYPE)

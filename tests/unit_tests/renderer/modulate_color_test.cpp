@@ -85,8 +85,8 @@ TEST_CASE("gradient-modulated-by-color", "[RiveRenderer][color][gradient]")
 
   auto black = gradient->getModulated(1.0f, 0xff000000);
   REQUIRE(black.get() != gradient.get());
-  CHECK(black->colors()[0] == 0xff000000);
-  CHECK(black->colors()[1] == 0xff000000);
+  CHECK(black->colors()[0].toInt() == 0xff000000);
+  CHECK(black->colors()[1].toInt() == 0xff000000);
 
   CHECK(gradient->getModulated(1.0f, 0xff000000).get() == black.get());
   CHECK(gradient->getModulated(1.0f, 0xff808080).get() != black.get());

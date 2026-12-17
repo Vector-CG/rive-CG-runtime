@@ -187,6 +187,9 @@ public:
 
   virtual void style(RenderPaintStyle style) = 0;
   virtual void color(ColorInt value) = 0;
+  // CG: Sets the color without rounding it to 8 bits. Paints that don't support
+  // that get the nearest 8-bit color.
+  virtual void colorF(const ColorF& value) { color(value.toInt()); }
   virtual void thickness(float value) = 0;
   virtual void join(StrokeJoin value) = 0;
   virtual void cap(StrokeCap value) = 0;
@@ -426,6 +429,11 @@ public:
   // restore() like modulateOpacity. With replace the color is set rather
   // than multiplied, so an inner scope can undo an outer one.
   virtual void modulateColor(ColorInt color, bool replace = false) {}
+  // CG: modulateColor() without rounding to 8 bits, where supported.
+  virtual void modulateColorF(const ColorF& color, bool replace = false)
+  {
+    modulateColor(color.toInt(), replace);
+  }
 
   // Reports the renderer's current transform (CTM) into *out, if the
   // renderer tracks one. Returns false and leaves *out untouched otherwise.

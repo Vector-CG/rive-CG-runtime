@@ -540,14 +540,21 @@ void D3D12PipelineManager::compileTesselationPipeline()
 
 void D3D12PipelineManager::compileGradientPipeline()
 {
-  D3D12_INPUT_ELEMENT_DESC layoutDesc = {
-      GLSL_a_span,
-      0,
-      DXGI_FORMAT_R32G32B32A32_UINT,
-      0,
-      0,
-      D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,
-      1};
+  D3D12_INPUT_ELEMENT_DESC layoutDesc[] = {
+      {GLSL_a_span,
+       0,
+       DXGI_FORMAT_R32G32B32A32_UINT,
+       0,
+       0,
+       D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,
+       1},
+      {GLSL_a_spanColors,
+       0,
+       DXGI_FORMAT_R32G32B32A32_UINT,
+       0,
+       offsetof(gpu::GradientSpan, color0),
+       D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,
+       1}};
 
   D3D12_RASTERIZER_DESC rasterDesc = {};
   rasterDesc.FillMode = D3D12_FILL_MODE_SOLID;
@@ -572,7 +579,7 @@ void D3D12PipelineManager::compileGradientPipeline()
       .RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
 
   D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc = {};
-  psoDesc.InputLayout = {&layoutDesc, 1};
+  psoDesc.InputLayout = {layoutDesc, _countof(layoutDesc)};
   psoDesc.pRootSignature = m_rootSignature.Get();
   psoDesc.VS = {
       shader::grad::vert::g_main,

@@ -9,6 +9,7 @@
 #include "rive/renderer/gl/render_context_gl_impl.hpp"
 #include "rive/renderer/gl/render_target_gl.hpp"
 #include "rive/renderer/render_context.hpp"
+#include "rive/renderer/rive_render_image.hpp"
 #include "rive/renderer/rive_renderer.hpp"
 
 #define GLFW_INCLUDE_NONE
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <set>
 #include <vector>
@@ -94,6 +96,52 @@ void fillWithColor(
   paint->color(color);
   paint->additiveness(additiveness);
   renderer->drawPath(renderPath.get(), paint.get());
+}
+
+// Draws a one pixel wide strip for every x, each a different step of a slow
+// change. The steps are far finer than 8 bits, as they are in a long fade.
+void forEachStrip(
+    Renderer* renderer,
+    const std::function<void(int x, float t)>& drawStrip)
+{
+  for (int x = 0; x < Width; ++x)
+  {
+    drawStrip(x, (x + .5f) / Width);
+  }
+}
+
+rcp<RenderPath> makeStrip(RenderContext* context, int x)
+{
+  RawPath path;
+  path.addRect({float(x), 0, float(x + 1), Height});
+  return context->makeRenderPath(path, FillRule::clockwise);
+}
+
+rcp<RenderBuffer> makeBuffer(
+    RenderContext* context,
+    RenderBufferType type,
+    const void* data,
+    size_t size)
+{
+  auto buffer = context->makeRenderBuffer(
+      type,
+      RenderBufferFlags::mappedOnceAtInitialization,
+      size);
+  memcpy(buffer->map(), data, size);
+  buffer->unmap();
+  return buffer;
+}
+
+// A white image, so only its opacity decides the colour.
+rcp<RenderImage> makeWhiteImage(RenderContext* context)
+{
+  const std::vector<uint8_t> pixels(4 * 4 * 4, 0xff);
+  return make_rcp<RiveRenderImage>(context->impl()->makeImageTexture(
+      4,
+      4,
+      1,
+      GPUTextureFormat::rgba32,
+      pixels.data()));
 }
 
 // Draws one frame and returns the green channel of its middle row.
@@ -279,6 +327,108 @@ int main()
        [](int) { return 1 - 128 / 255.; },
        1,
        true},
+      // A fade from invisible to solid white, one step per pixel.
+      {"fading colour",
+       [](RenderContext* context, Renderer* renderer) {
+         auto paint = context->makeRenderPaint();
+         paint->color(0xffffffff);
+         forEachStrip(renderer, [&](int x, float t) {
+           renderer->save();
+           renderer->modulateOpacity(t);
+           renderer->drawPath(makeStrip(context, x).get(), paint.get());
+           renderer->restore();
+         });
+       },
+       unit,
+       1},
+      // A translucent colour on black.
+      {"fading translucent colour",
+       [](RenderContext* context, Renderer* renderer) {
+         auto paint = context->makeRenderPaint();
+         paint->color(0x80405060);
+         forEachStrip(renderer, [&](int x, float t) {
+           renderer->save();
+           renderer->modulateOpacity(t);
+           renderer->drawPath(makeStrip(context, x).get(), paint.get());
+           renderer->restore();
+         });
+       },
+       [=](int x) { return unit(x) * (0x50 / 255.) * (0x80 / 255.); },
+       1},
+      {"fading gradient",
+       [](RenderContext* context, Renderer* renderer) {
+         const ColorInt colors[] = {0xffffffff, 0xffffffff};
+         const float stops[] = {0, 1};
+         auto paint = context->makeRenderPaint();
+         paint->shader(
+             context->makeLinearGradient(0, 0, Width, 0, colors, stops, 2));
+         forEachStrip(renderer, [&](int x, float t) {
+           renderer->save();
+           renderer->modulateOpacity(t);
+           renderer->drawPath(makeStrip(context, x).get(), paint.get());
+           renderer->restore();
+         });
+       },
+       unit,
+       1},
+      {"fading image",
+       [](RenderContext* context, Renderer* renderer) {
+         auto image = makeWhiteImage(context);
+         forEachStrip(renderer, [&](int x, float t) {
+           renderer->save();
+           // Images get soft edges in some modes, so clip them away.
+           renderer->clipPath(makeStrip(context, x).get());
+           renderer->translate(x - 2, -Height / 2);
+           renderer->scale(5 / 4.f, 2 * Height / 4.f);
+           renderer->drawImage(
+               image.get(),
+               ImageSampler::LinearClamp(),
+               BlendMode::srcOver,
+               t);
+           renderer->restore();
+         });
+       },
+       unit,
+       1},
+      {"fading image mesh",
+       [](RenderContext* context, Renderer* renderer) {
+         auto image = makeWhiteImage(context);
+         const float points[] = {0, 0, 1, 0, 1, 1, 0, 1};
+         const uint16_t indices[] = {0, 1, 2, 0, 2, 3};
+         auto vertices = makeBuffer(
+             context,
+             RenderBufferType::vertex,
+             points,
+             sizeof(points));
+         auto uvs = makeBuffer(
+             context,
+             RenderBufferType::vertex,
+             points,
+             sizeof(points));
+         auto indexBuffer = makeBuffer(
+             context,
+             RenderBufferType::index,
+             indices,
+             sizeof(indices));
+         forEachStrip(renderer, [&](int x, float t) {
+           renderer->save();
+           renderer->translate(x, 0);
+           renderer->scale(1, Height);
+           renderer->drawImageMesh(
+               image.get(),
+               ImageSampler::LinearClamp(),
+               vertices,
+               uvs,
+               indexBuffer,
+               4,
+               6,
+               BlendMode::srcOver,
+               t);
+           renderer->restore();
+         });
+       },
+       unit,
+       1},
   };
 
   int failures = 0;

@@ -1558,25 +1558,25 @@ void rive::drawColorGlyphLayer(
     ColorInt color = layer.paintType == PaintType::solid || layer.stops.empty()
                          ? layer.color
                          : layer.stops.front().color;
-    paint->color(colorModulateOpacity(color, opacity));
+    paint->colorF(colorModulateOpacity(ColorF(color), opacity));
     renderer->drawPath(
         factory->makeRenderPath(layer.path, FillRule::nonZero).get(),
         paint.get());
     return;
   }
 
-  std::vector<ColorInt> colors;
+  std::vector<ColorF> colors;
   std::vector<float> stops;
   colors.reserve(layer.stops.size());
   stops.reserve(layer.stops.size());
   for (const auto& stop : layer.stops)
   {
-    colors.push_back(colorModulateOpacity(stop.color, opacity));
+    colors.push_back(colorModulateOpacity(ColorF(stop.color), opacity));
     stops.push_back(stop.offset);
   }
   if (isLinear)
   {
-    paint->shader(factory->makeLinearGradient(
+    paint->shader(factory->makeLinearGradientF(
         layer.x0,
         layer.y0,
         layer.x1,
@@ -1591,7 +1591,7 @@ void rive::drawColorGlyphLayer(
   }
 
   // Radial shaders are circles, so draw in the gradient's own space.
-  paint->shader(factory->makeRadialGradient(
+  paint->shader(factory->makeRadialGradientF(
       0,
       0,
       1,

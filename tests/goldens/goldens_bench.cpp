@@ -24,7 +24,7 @@ static void analyze_frame_redundancy(const rive::cmd::RenderCommandBuffer& cmd)
   using namespace rive::cmd;
   RenderCommandReader r(cmd.commandBytes(), cmd.blobBytes());
   std::unordered_map<RenderHandle, int> rewinds, addRaw, draws, paintSets;
-  std::unordered_map<RenderHandle, uint32_t> lastColor;
+  std::unordered_map<RenderHandle, rive::ColorF> lastColor;
   int colorSets = 0, colorSameValueRepeat = 0;
   size_t geomBytes = 0;
   uint8_t type;

@@ -38,7 +38,8 @@ public:
   {
     m_data.m_stroked = style == RenderPaintStyle::stroke;
   }
-  void color(ColorInt color) override;
+  void color(ColorInt value) override { colorF(ColorF(value)); }
+  void colorF(const ColorF&) override;
   void thickness(float thickness) override
   {
     m_data.m_thickness = fabsf(thickness);
@@ -76,9 +77,10 @@ public:
 
   gpu::PaintType getType() const { return m_data.m_paintType; }
   bool getIsStroked() const { return m_data.m_stroked; }
-  ColorInt getColor() const { return m_data.m_simpleValue.color; }
+  const ColorF& getColor() const { return m_data.m_simpleValue.color; }
   const gpu::Gradient* getGradient() const { return m_data.m_gradient.get(); }
-  rcp<gpu::Gradient> getModulatedGradient(float opacity, ColorInt color) const;
+  rcp<gpu::Gradient> getModulatedGradient(float opacity, const ColorF& color)
+      const;
   const Mat2D& getInverseGradientTransform() const
   {
     return m_data.m_inverseGradientTransform;

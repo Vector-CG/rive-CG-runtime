@@ -80,7 +80,7 @@ public:
                 : FillRule::nonZero,
             paint,
             1.0f,       // modulatedOpacity
-            0xFFFFFFFF, // modulatedColor
+            ColorF(0xFFFFFFFF), // modulatedColor
             SelectCoverageType(
                 paint,
                 1,

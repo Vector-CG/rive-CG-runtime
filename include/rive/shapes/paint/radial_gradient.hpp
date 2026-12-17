@@ -10,7 +10,7 @@ public:
       RenderPaint* renderPaint,
       Vec2D start,
       Vec2D end,
-      const ColorInt[],
+      const ColorF[],
       const float[],
       size_t count) const override;
 };

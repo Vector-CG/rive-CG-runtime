@@ -16,12 +16,12 @@ void AngularGradient::makeGradient(
     RenderPaint* renderPaint,
     Vec2D start,
     Vec2D end,
-    const ColorInt colors[],
+    const ColorF colors[],
     const float stops[],
     size_t count) const
 {
   auto factory = artboard()->factory();
-  renderPaint->shader(factory->makeAngularGradient(colors, stops, count));
+  renderPaint->shader(factory->makeAngularGradientF(colors, stops, count));
   // Scale, then rotate, then move: the order a transform is read in, so a
   // rotation turns the sweep about its own centre rather than the origin.
   renderPaint->shaderTransform(

@@ -139,7 +139,7 @@ ATTR(IMAGE_VIEW_MATRIX_ATTRIB_IDX, float4, @a_imageDrawViewMatrix);
 ATTR(IMAGE_CLIP_RECT_INVERSE_MATRIX_ATTRIB_IDX, float4, @a_imageDrawClipRectInverseMatrix);
 // clang-format on
 ATTR(IMAGE_TRANSLATES_ATTRIB_IDX, float4, @a_imageDrawTranslates);
-ATTR(IMAGE_MODULATED_COLOR_ATTRIB_IDX, uint, @a_imageDrawModulatedColor);
+ATTR(IMAGE_MODULATED_COLOR_ATTRIB_IDX, float4, @a_imageDrawModulatedColor);
 ATTR(IMAGE_CLIP_ID_ATTRIB_IDX, uint, @a_imageDrawClipID);
 ATTR(IMAGE_BLEND_MODE_ATTRIB_IDX, uint, @a_imageDrawBlendMode);
 ATTR(IMAGE_ZINDEX_ATTRIB_IDX, uint, @a_imageDrawZIndex);
@@ -188,7 +188,7 @@ IMAGE_RECT_VERTEX_MAIN(
       @a_imageDrawClipRectInverseMatrix,
       float4);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawTranslates, float4);
-  ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawModulatedColor, uint);
+  ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawModulatedColor, float4);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawClipID, uint);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawBlendMode, uint);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawZIndex, uint);
@@ -276,7 +276,7 @@ IMAGE_RECT_VERTEX_MAIN(
   }
     #endif
 
-  v_imageModulatedColor = unpackUnorm4x8(@a_imageDrawModulatedColor);
+  v_imageModulatedColor = cast_float4_to_half4(@a_imageDrawModulatedColor);
     #ifdef @ENABLE_CLIPPING
   v_imageClipID = cast_uint_to_ushort(@a_imageDrawClipID);
     #endif
@@ -357,7 +357,7 @@ ATTR(IMAGE_VIEW_MATRIX_ATTRIB_IDX, float4, @a_imageDrawViewMatrix);
 ATTR(IMAGE_CLIP_RECT_INVERSE_MATRIX_ATTRIB_IDX, float4, @a_imageDrawClipRectInverseMatrix);
 // clang-format on
 ATTR(IMAGE_TRANSLATES_ATTRIB_IDX, float4, @a_imageDrawTranslates);
-ATTR(IMAGE_MODULATED_COLOR_ATTRIB_IDX, uint, @a_imageDrawModulatedColor);
+ATTR(IMAGE_MODULATED_COLOR_ATTRIB_IDX, float4, @a_imageDrawModulatedColor);
 ATTR(IMAGE_CLIP_ID_ATTRIB_IDX, uint, @a_imageDrawClipID);
 ATTR(IMAGE_BLEND_MODE_ATTRIB_IDX, uint, @a_imageDrawBlendMode);
 ATTR(IMAGE_ZINDEX_ATTRIB_IDX, uint, @a_imageDrawZIndex);
@@ -399,7 +399,7 @@ IMAGE_MESH_VERTEX_MAIN(
       @a_imageDrawClipRectInverseMatrix,
       float4);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawTranslates, float4);
-  ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawModulatedColor, uint);
+  ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawModulatedColor, float4);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawClipID, uint);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawBlendMode, uint);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawZIndex, uint);
@@ -432,7 +432,7 @@ IMAGE_MESH_VERTEX_MAIN(
   }
     #endif
 
-  v_imageModulatedColor = unpackUnorm4x8(@a_imageDrawModulatedColor);
+  v_imageModulatedColor = cast_float4_to_half4(@a_imageDrawModulatedColor);
     #ifdef @ENABLE_CLIPPING
   v_imageClipID = cast_uint_to_ushort(@a_imageDrawClipID);
     #endif
@@ -669,14 +669,18 @@ INLINE void resolve_paint(
   if (paintType <= SOLID_COLOR_PAINT_TYPE) // CLIP_UPDATE_PAINT_TYPE or
                                            // SOLID_COLOR_PAINT_TYPE
   {
-    fragColorOut = unpackUnorm4x8(paintData.y);
+    // CG: Solid colors are stored in float, in place of the paint matrix.
+    fragColorOut = cast_float4_to_half4(uintBitsToFloat(STORAGE_BUFFER_LOAD4(
+        @pathBuffer,
+        pathID * PATH_DATA_ELEMENT_COUNT + 3u)));
   #ifdef @ENABLE_CLIPPING
     if (@ENABLE_CLIPPING && paintType == CLIP_UPDATE_PAINT_TYPE)
     {
     #ifndef @RESOLVE_PLS
       #ifdef @PLS_BLEND_SRC_OVER
-      // This was actually a clip update. fragColorOut contains the packed
+      // This was actually a clip update. paintData.y contains the packed
       // clipID.
+      fragColorOut = unpackUnorm4x8(paintData.y);
       fragClipOut.rg = fragColorOut.ba; // Pack the clipID into r & g.
       fragClipOut.b = coverage;         // Put the clipCoverage in b.
       fragClipOut.a = 1.; // a=1 so we replace the value in the clipBuffer.

@@ -1029,13 +1029,31 @@ private:
 
     // Using a block allocator for these maps
 
+    // CG: Keyed on the raw bytes of the ramp's two float colors.
+    struct SimpleGradHash
+    {
+      size_t operator()(const gpu::TwoTexelRamp& ramp) const
+      {
+        return std::hash<std::string_view>()(std::string_view(
+            reinterpret_cast<const char*>(&ramp),
+            sizeof(ramp)));
+      }
+    };
+    struct SimpleGradEqual
+    {
+      bool operator()(const gpu::TwoTexelRamp& a, const gpu::TwoTexelRamp& b)
+          const
+      {
+        return memcmp(&a, &b, sizeof(a)) == 0;
+      }
+    };
     using SimpleGradMapAllocator = TrivialBlockAllocatorSTLWrapper<
-        std::pair<const uint64_t, uint32_t>>;
+        std::pair<const gpu::TwoTexelRamp, uint32_t>>;
     using SimpleGradMap = std::unordered_map<
-        uint64_t,
+        gpu::TwoTexelRamp,
         uint32_t,
-        std::hash<uint64_t>,
-        std::equal_to<uint64_t>,
+        SimpleGradHash,
+        SimpleGradEqual,
         SimpleGradMapAllocator>;
 
     using ComplexGradMapAllocator = TrivialBlockAllocatorSTLWrapper<

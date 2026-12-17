@@ -107,18 +107,25 @@ D3D11PipelineManager::D3D11PipelineManager(
     : Super(device, capabilities, shaderCompilationMode, "vs_5_0", "ps_5_0")
     , m_context(context)
 {
-  D3D11_INPUT_ELEMENT_DESC spanDesc = {
-      GLSL_a_span,
-      0,
-      DXGI_FORMAT_R32G32B32A32_UINT,
-      0,
-      0,
-      D3D11_INPUT_PER_INSTANCE_DATA,
-      1};
+  D3D11_INPUT_ELEMENT_DESC spanDesc[] = {
+      {GLSL_a_span,
+       0,
+       DXGI_FORMAT_R32G32B32A32_UINT,
+       0,
+       0,
+       D3D11_INPUT_PER_INSTANCE_DATA,
+       1},
+      {GLSL_a_spanColors,
+       0,
+       DXGI_FORMAT_R32G32B32A32_UINT,
+       0,
+       offsetof(gpu::GradientSpan, color0),
+       D3D11_INPUT_PER_INSTANCE_DATA,
+       1}};
 
   VERIFY_OK(this->device()->CreateInputLayout(
-      &spanDesc,
-      1,
+      spanDesc,
+      static_cast<UINT>(std::size(spanDesc)),
       shader::grad::vert::g_main,
       std::size(shader::grad::vert::g_main),
       &m_colorRampLayout));

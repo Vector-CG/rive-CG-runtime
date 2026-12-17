@@ -847,6 +847,11 @@ public:
             .offset = 0,
             .shaderLocation = 0,
         },
+        {
+            .format = wgpu::VertexFormat::Uint32x4,
+            .offset = offsetof(gpu::GradientSpan, color0),
+            .shaderLocation = 1,
+        },
     };
 
     wgpu::VertexBufferLayout vertexBufferLayout = {

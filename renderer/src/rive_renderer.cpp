@@ -218,7 +218,7 @@ void RiveRenderer::modulateOpacity(float opacity)
       m_renderStateStack.back().modulatedOpacity * opacity);
 }
 
-ColorInt RiveRenderer::modulated(ColorInt color, float opacity) const
+ColorF RiveRenderer::modulated(const ColorF& color, float opacity) const
 {
   return colorModulate(
       color,
@@ -244,7 +244,7 @@ void RiveRenderer::copyColorModulationTo(RiveRenderer* dst) const
                                                       .modulatedColor;
 }
 
-void RiveRenderer::modulateColor(ColorInt color, bool replace)
+void RiveRenderer::modulateColorF(const ColorF& color, bool replace)
 {
   RenderState& state = m_renderStateStack.back();
   state.modulatedColor = replace ? color
@@ -451,11 +451,11 @@ void RiveRenderer::drawPath(RenderPath* renderPath, RenderPaint* renderPaint)
       const auto imageMatrix = paint->getImageTransform().invertOrIdentity() *
                                adjust;
 
-      ColorInt paintColor = paint->getColor();
+      ColorF paintColor = paint->getColor();
       if (paint->getGradient() != nullptr)
       {
         // Paints with gradients have no color data so use solid white.
-        paintColor = 0xFFFFFFFF;
+        paintColor = ColorF(0xFFFFFFFF);
       }
 
       clipAndPushDraw(gpu::DrawUniquePtr(m_context->make<gpu::ImageRectDraw>(
@@ -891,7 +891,7 @@ void RiveRenderer::drawImage(
           std::move(imageTexture),
           nullptr, // gradient
           imageSampler,
-          modulated(0xFFFFFFFF, finalOpacity),
+          modulated(ColorF(0xFFFFFFFF), finalOpacity),
           Mat2D{},    // imageMatrix
           Mat2D{},    // gradientMatrix
           Mat2D{}))); // inverseGradientTransform
@@ -1001,7 +1001,7 @@ void RiveRenderer::drawImageMesh(
       std::move(uvCoords_f32),
       std::move(indices_u16),
       indexCount,
-      modulated(0xFFFFFFFF, finalOpacity),
+      modulated(ColorF(0xFFFFFFFF), finalOpacity),
       Vec2D{0.0f, 0.0f},
       Vec2D{1.0f, 1.0f})));
 }
@@ -1072,7 +1072,7 @@ void RiveRenderer::drawImageMeshInstanced(
           uvCoords_f32,
           indices_u16,
           indexCount,
-          modulated(0xFFFFFFFF, finalOpacity),
+          modulated(ColorF(0xFFFFFFFF), finalOpacity),
           instanceData.uvTranslate,
           instanceData.uvScale)));
     }
@@ -1320,7 +1320,7 @@ RiveRenderer::ApplyClipResult RiveRenderer::applyClip(
         clip.fillRule,
         &clipUpdatePaint,
         1.0f, // no modulation for clips
-        0xFFFFFFFF,
+        ColorF(0xFFFFFFFF),
         clip.pixelBounds);
 
     // We have already validated that the clip path is within the screen

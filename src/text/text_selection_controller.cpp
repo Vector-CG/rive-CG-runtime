@@ -762,8 +762,9 @@ void TextSelectionController::draw(Text* text, Renderer* renderer)
     participant->paint = factory->makeRenderPaint();
     participant->paint->style(RenderPaintStyle::fill);
   }
-  participant->paint->color(
-      colorModulateOpacity(style().highlightColor(), text->renderOpacity()));
+  participant->paint->colorF(colorModulateOpacity(
+      ColorF(style().highlightColor()),
+      text->renderOpacity()));
   renderer->save();
   renderer->transform(text->shapeWorldTransform());
   renderer->drawPath(

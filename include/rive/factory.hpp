@@ -85,6 +85,30 @@ public:
         std::min(size_t(1), count));
   }
 
+  // CG: Gradients whose colors haven't been rounded to 8 bits. By default these
+  // round the colors and call the functions above.
+  virtual rcp<RenderShader> makeLinearGradientF(
+      float sx,
+      float sy,
+      float ex,
+      float ey,
+      const ColorF colors[], // [count]
+      const float stops[],   // [count]
+      size_t count);
+
+  virtual rcp<RenderShader> makeRadialGradientF(
+      float cx,
+      float cy,
+      float radius,
+      const ColorF colors[], // [count]
+      const float stops[],   // [count]
+      size_t count);
+
+  virtual rcp<RenderShader> makeAngularGradientF(
+      const ColorF colors[], // [count]
+      const float stops[],   // [count]
+      size_t count);
+
   // Returns a full-formed RenderPath -- can be treated as immutable
   // This call might swap out the arrays backing the points and verbs in the
   // given RawPath, so the caller can expect it to be in an undefined state

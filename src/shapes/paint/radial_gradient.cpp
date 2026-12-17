@@ -8,12 +8,12 @@ void RadialGradient::makeGradient(
     RenderPaint* renderPaint,
     Vec2D start,
     Vec2D end,
-    const ColorInt colors[],
+    const ColorF colors[],
     const float stops[],
     size_t count) const
 {
   auto factory = artboard()->factory();
-  renderPaint->shader(factory->makeRadialGradient(
+  renderPaint->shader(factory->makeRadialGradientF(
       start.x,
       start.y,
       Vec2D::distance(start, end),

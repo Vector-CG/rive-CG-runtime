@@ -18,7 +18,7 @@ ATTR(IMAGE_VIEW_MATRIX_ATTRIB_IDX, float4, @a_imageDrawViewMatrix);
 ATTR(IMAGE_CLIP_RECT_INVERSE_MATRIX_ATTRIB_IDX, float4, @a_imageDrawClipRectInverseMatrix);
 // clang-format on
 ATTR(IMAGE_TRANSLATES_ATTRIB_IDX, float4, @a_imageDrawTranslates);
-ATTR(IMAGE_MODULATED_COLOR_ATTRIB_IDX, uint, @a_imageDrawModulatedColor);
+ATTR(IMAGE_MODULATED_COLOR_ATTRIB_IDX, float4, @a_imageDrawModulatedColor);
 ATTR(IMAGE_CLIP_ID_ATTRIB_IDX, uint, @a_imageDrawClipID);
 ATTR(IMAGE_BLEND_MODE_ATTRIB_IDX, uint, @a_imageDrawBlendMode);
 ATTR(IMAGE_ZINDEX_ATTRIB_IDX, uint, @a_imageDrawZIndex);
@@ -63,7 +63,7 @@ IMAGE_MESH_VERTEX_MAIN(
       @a_imageDrawClipRectInverseMatrix,
       float4);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawTranslates, float4);
-  ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawModulatedColor, uint);
+  ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawModulatedColor, float4);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawClipID, uint);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawBlendMode, uint);
   ATTR_UNPACK(_instanceID, imageDrawAttrs, @a_imageDrawZIndex, uint);
@@ -116,7 +116,7 @@ IMAGE_MESH_VERTEX_MAIN(
   pos.z = packNormalizedDepth(@a_imageDrawZIndex, 0xffu);
   #endif
 
-  v_imageModulatedColor = unpackUnorm4x8(@a_imageDrawModulatedColor);
+  v_imageModulatedColor = cast_float4_to_half4(@a_imageDrawModulatedColor);
   #ifdef @ENABLE_ADVANCED_BLEND
   v_imageBlendMode = cast_uint_to_ushort(@a_imageDrawBlendMode);
   #endif

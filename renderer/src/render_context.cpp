@@ -162,7 +162,7 @@ bool GradientContentKey::operator==(const GradientContentKey& other) const
            !memcmp(
                m_gradient->colors(),
                other.m_gradient->colors(),
-               m_gradient->count() * sizeof(ColorInt));
+               m_gradient->count() * sizeof(ColorF));
   }
 }
 
@@ -175,7 +175,7 @@ size_t DeepHashGradient::operator()(const GradientContentKey& key) const
       grad->count() * sizeof(float)));
   size_t y = hash(std::string_view(
       reinterpret_cast<const char*>(grad->colors()),
-      grad->count() * sizeof(ColorInt)));
+      grad->count() * sizeof(ColorF)));
   return x ^ y;
 }
 
@@ -736,16 +736,13 @@ bool RenderContext::LogicalFlush::allocateGradient(
     // Note that angular gradients rely on being complex always (even if the
     // stops would otherwise play nice), as it uses texture wrapping to wrap
     // back around.
-    const ColorInt* colors = gradient->colors();
+    const ColorF* colors = gradient->colors();
     TwoTexelRamp colorRamp = {
         colors[0],
         // Handle ramps with a single stop.
         colors[std::min<size_t>(1, stopCount - 1)]};
-    uint64_t simpleKey;
-    static_assert(sizeof(simpleKey) == sizeof(ColorInt) * 2);
-    RIVE_INLINE_MEMCPY(&simpleKey, &colorRamp, sizeof(ColorInt) * 2);
     uint32_t rampTexelsIdx;
-    auto iter = m_perFrame->m_simpleGradients.find(simpleKey);
+    auto iter = m_perFrame->m_simpleGradients.find(colorRamp);
     if (iter != m_perFrame->m_simpleGradients.end())
     {
       // This gradient is already in the texture.
@@ -763,7 +760,7 @@ bool RenderContext::LogicalFlush::allocateGradient(
       }
       rampTexelsIdx = math::lossless_numeric_cast<uint32_t>(
           m_perFrame->m_simpleGradients.size() * 2);
-      m_perFrame->m_simpleGradients.insert({simpleKey, rampTexelsIdx});
+      m_perFrame->m_simpleGradients.insert({colorRamp, rampTexelsIdx});
       m_perFrame->m_pendingSimpleGradDraws.push_back(colorRamp);
       // Simple gradients get uploaded to the GPU as a single GradientSpan
       // instance.
@@ -1708,7 +1705,7 @@ void RenderContext::LogicalFlush::writeResources()
       // Push "GradientSpan" instances that will render each section of
       // this color ramp's gradient.
       const float* stops = gradient->stops();
-      const ColorInt* colors = gradient->colors();
+      const ColorF* colors = gradient->colors();
       size_t stopCount = gradient->count();
       uint32_t y = i + m_gradTextureLayout.complexOffsetY;
 
@@ -1720,7 +1717,7 @@ void RenderContext::LogicalFlush::writeResources()
       float m = (kGradTextureWidth - 1.f) * ONE_TEXEL_FIXED;
       float a = .5f * ONE_TEXEL_FIXED;
       uint32_t lastXFixed = static_cast<uint32_t>(stops[0] * m + a);
-      ColorInt lastColor = colors[0];
+      ColorF lastColor = colors[0];
       assert(stopCount >= 2);
       for (size_t j = 1; j < stopCount; ++j)
       {
@@ -3357,6 +3354,7 @@ uint32_t RenderContext::LogicalFlush::pushPath(const PathDraw* draw)
   m_ctx->m_pathData.emplace_back(
       *draw,
       draw->contourPathParams(),
+      m_ctx->frameInterlockMode(),
       m_ctx->platformFeatures(),
       m_gradTextureLayout,
       m_flushDesc.renderTarget);
@@ -4115,14 +4113,14 @@ gpu::DrawBatch& RenderContext::LogicalFlush::pushImageMeshInstancedDraw(
       m_ctx->m_imageMeshInstanceData.elementsWritten());
 
   const Mat2D& ctm = draw->imageMatrix();
-  const ColorInt modulatedColor = draw->modulatedColor();
+  const ColorF& modulatedColor = draw->modulatedColor();
   const float modulatedOpacity = draw->modulatedOpacity();
   for (const ImageMeshInstanceData& instance : instances)
   {
     m_ctx->m_imageMeshInstanceData.emplace_back(
         ctm * instance.transform,
         colorModulate(
-            0xFFFFFFFF,
+            ColorF(0xFFFFFFFF),
             modulatedColor,
             instance.opacity * modulatedOpacity),
         draw->clipRectInverseMatrix(),

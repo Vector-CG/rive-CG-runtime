@@ -239,7 +239,7 @@ struct PaintShadow
   // Must be the backend's defaults: a property the producer never sends is
   // one it knows the fresh object already carries.
   uint8_t style = 1; // fill; a fresh paint is unstroked until told
-  ColorInt color = 0xFF000000;
+  ColorF color = ColorF(0xFF000000);
   float thickness = 1;
   uint8_t join = 0;
   uint8_t cap = 0;

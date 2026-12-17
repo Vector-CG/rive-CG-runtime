@@ -996,7 +996,7 @@ DrawUniquePtr PathDraw::Make(
     FillRule fillRule,
     const RiveRenderPaint* paint,
     float modulatedOpacity,
-    ColorInt modulatedColor,
+    const ColorF& modulatedColor,
     std::optional<IAABB> precomputedPixelBounds)
 {
   RIVE_PROF_SCOPE_L(2);
@@ -1136,7 +1136,7 @@ PathDraw::PathDraw(
     FillRule initialFillRule,
     const RiveRenderPaint* paint,
     float modulatedOpacity,
-    ColorInt modulatedColor,
+    const ColorF& modulatedColor,
     CoverageType coverageType,
     const RenderContext::FrameDescriptor& frameDesc)
     : Draw(
@@ -1167,7 +1167,7 @@ PathDraw::PathDraw(
   assert(paint != nullptr);
 
   if (paint->getIsOpaque() && modulatedOpacity >= 1.0f &&
-      colorAlpha(modulatedColor) == 0xff &&
+      modulatedColor.a >= 1.0f &&
       // Inkbleed strokes introduce coverage, which is no longer opaque.
       !(m_coverageType == CoverageType::inkbleed && paint->getIsStroked()))
   {
@@ -1325,7 +1325,7 @@ PathDraw::PathDraw(
 
   // Apply modulation to the paint value.
   // Gradient modulation is handled upfront in the gradient initialization.
-  if (modulatedOpacity != 1.0f || modulatedColor != 0xFFFFFFFF)
+  if (modulatedOpacity != 1.0f || modulatedColor != ColorF(0xFFFFFFFF))
   {
     switch (m_paintType)
     {
@@ -3578,7 +3578,7 @@ ImageRectDraw::ImageRectDraw(
     rcp<Texture> imageTexture,
     rcp<const Gradient> gradient,
     const ImageSampler imageSampler,
-    ColorInt modulatedColor,
+    const ColorF& modulatedColor,
     const Mat2D& imageMatrix,
     const Mat2D& gradientMatrix,
     const Mat2D& inverseGradientTransform)
@@ -3684,7 +3684,7 @@ ImageMeshDraw::ImageMeshDraw(
     rcp<RenderBuffer> uvBuffer,
     rcp<RenderBuffer> indexBuffer,
     uint32_t indexCount,
-    ColorInt modulatedColor,
+    const ColorF& modulatedColor,
     const Vec2D& uvTranslate,
     const Vec2D& uvScale)
     : ImageMeshDrawBase(
@@ -3724,7 +3724,7 @@ ImageMeshInstancedDraw::ImageMeshInstancedDraw(
     rcp<RenderBuffer> indexBuffer,
     uint32_t indexCount,
     rcp<ImageMeshInstances> instances,
-    ColorInt modulatedColor,
+    const ColorF& modulatedColor,
     float modulatedOpacity)
     : ImageMeshDrawBase(
           pixelBounds,

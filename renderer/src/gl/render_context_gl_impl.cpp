@@ -285,8 +285,11 @@ RenderContextGLImpl::RenderContextGLImpl(
       FLUSH_UNIFORM_BUFFER_IDX);
 
   m_state->bindVAO(m_colorRampVAO);
-  glEnableVertexAttribArray(0);
-  glVertexAttribDivisor(0, 1);
+  for (GLuint i = 0; i < 2; ++i)
+  {
+    glEnableVertexAttribArray(i);
+    glVertexAttribDivisor(i, 1);
+  }
 
   // Emulate the gaussian integral texture1d array as a texture2d since GLES
   // doesn't have texture1d.
@@ -2389,13 +2392,17 @@ void RenderContextGLImpl::flush(const FlushDescriptor& desc)
              m_capabilities.maxSupportedInstancesPerFlush))
 
     {
-      glVertexAttribIPointer(
-          0,
-          4,
-          GL_UNSIGNED_INT,
-          0,
-          reinterpret_cast<const void*>(
-              chunkBaseInstance * sizeof(gpu::GradientSpan)));
+      for (GLuint i = 0; i < 2; ++i)
+      {
+        glVertexAttribIPointer(
+            i,
+            4,
+            GL_UNSIGNED_INT,
+            sizeof(gpu::GradientSpan),
+            reinterpret_cast<const void*>(
+                chunkBaseInstance * sizeof(gpu::GradientSpan) +
+                i * 4 * sizeof(uint32_t)));
+      }
       flushInjector.flushBeforeInstancedDrawIfNeeded(chunkInstanceCount);
       glDrawArraysInstanced(
           GL_TRIANGLE_STRIP,

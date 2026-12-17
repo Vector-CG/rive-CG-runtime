@@ -273,6 +273,9 @@ struct PlatformFeatures
   bool supportsTextureCompressionETC2 = false; // ETC2 RGB8 / RGBA8
 };
 
+// CG: Packs a color as RGBA half floats, in the order unpackHalf2x16() expects.
+void PackColorToRGBA16F(const ColorF&, uint32_t out[2]);
+
 // Gradient color stops are implemented as a horizontal span of pixels in a
 // global gradient texture. They are rendered by "GradientSpan" instances.
 struct GradientSpan
@@ -284,22 +287,26 @@ struct GradientSpan
       uint32_t x1Fixed,
       uint32_t y,
       uint32_t flags,
-      ColorInt color0_,
-      ColorInt color1_)
+      const ColorF& color0_,
+      const ColorF& color1_)
   {
     assert(x0Fixed < 65536);
     assert(x1Fixed < 65536);
     horizontalSpan = (x1Fixed << 16) | x0Fixed;
     yWithFlags = flags | y;
-    color0 = color0_;
-    color1 = color1_;
+    padding[0] = 0;
+    padding[1] = 0;
+    PackColorToRGBA16F(color0_, color0);
+    PackColorToRGBA16F(color1_, color1);
   }
   uint32_t horizontalSpan;
   uint32_t yWithFlags;
-  uint32_t color0;
-  uint32_t color1;
+  uint32_t padding[2];
+  // CG: RGBA half floats, 2 per uint32_t, so ramps aren't limited to 8 bits.
+  uint32_t color0[2];
+  uint32_t color1[2];
 };
-static_assert(sizeof(GradientSpan) == sizeof(uint32_t) * 4);
+static_assert(sizeof(GradientSpan) == sizeof(uint32_t) * 8);
 static_assert(256 % sizeof(GradientSpan) == 0);
 // Metal requires vertex buffers to be 256-byte aligned.
 constexpr static size_t kGradSpanBufferAlignmentInElements = 256 /
@@ -508,11 +515,11 @@ struct ColorRampLocation
 // and images reference an additional Gradient* and Texture* respectively.
 union SimplePaintValue
 {
-  ColorInt color = 0xff000000;         // PaintType::solidColor
+  ColorF color = ColorF(0xff000000);   // PaintType::solidColor
   ColorRampLocation colorRampLocation; // PainTtype::linear/radialGradient
   uint32_t outerClipID;                // PainTtype::clipUpdate
 };
-static_assert(sizeof(SimplePaintValue) == 4);
+static_assert(sizeof(SimplePaintValue) == sizeof(ColorF));
 
 // This class encapsulates a matrix that maps from _fragCoord to a space where
 // the clipRect is the normalized rectangle: [-1, -1, +1, +1]
@@ -1638,9 +1645,9 @@ struct DrawBatch
 // memory from the CPU instead of rendering them.
 struct TwoTexelRamp
 {
-  ColorInt color0, color1;
+  ColorF color0, color1;
 };
-static_assert(sizeof(TwoTexelRamp) == 8 * sizeof(uint8_t));
+static_assert(sizeof(TwoTexelRamp) == 8 * sizeof(float));
 
 #ifdef WITH_RIVE_TOOLS
 
@@ -2014,6 +2021,7 @@ public:
   PathData(
       const PathDraw&,
       const ContourPathParams&,
+      InterlockMode,
       const PlatformFeatures&,
       GradTextureLayout,
       const RenderTarget*);
@@ -2046,7 +2054,9 @@ private:
 #endif
 
   // Paint data, starting at the fourth uint32x4.
-  WRITEONLY float m_paintMatrix[6]; // Maps _fragCoord to paint coordinates.
+  // Maps _fragCoord to paint coordinates. CG: Solid colors have no paint matrix,
+  // so they keep their RGBA color in the first 4 floats instead.
+  WRITEONLY float m_paintMatrix[6];
   WRITEONLY float m_gradTextureX;   // Paintype::*Gradient, negative for a
                                     // complex gradient
   WRITEONLY float m_gradTextureY;   // Paintype::*Gradient
@@ -2253,7 +2263,7 @@ public:
 
   ImageDrawInstanceBase(
       const Mat2D&,
-      ColorInt color,
+      const ColorF& color,
       const ClipRectInverseMatrix*,
       uint32_t clipID,
       BlendMode,
@@ -2267,10 +2277,11 @@ private:
   WRITEONLY float m_translate[2];
   WRITEONLY float m_clipRectInverseTranslate[2];
 
-  WRITEONLY uint32_t m_modulatedColor;
+  WRITEONLY float m_modulatedColor[4]; // CG: Premultiplied RGBA.
   WRITEONLY uint32_t m_clipID;
   WRITEONLY uint32_t m_blendMode;
   WRITEONLY uint32_t m_zIndex;
+  WRITEONLY uint32_t m_basePadding;
 };
 
 class ImageRectInstance
@@ -2287,7 +2298,7 @@ public:
 
   ImageRectInstance(
       const Mat2D&,
-      ColorInt color,
+      const ColorF& color,
       const ClipRectInverseMatrix*,
       uint32_t clipID,
       BlendMode,
@@ -2325,7 +2336,7 @@ public:
 
   ImageMeshInstance(
       const Mat2D&,
-      ColorInt modulatedColor,
+      const ColorF& modulatedColor,
       const ClipRectInverseMatrix*,
       uint32_t clipID,
       BlendMode,

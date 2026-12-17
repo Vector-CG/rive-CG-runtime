@@ -1040,6 +1040,39 @@ static uint32_t swizzleRiveColorToRGBAPremulAdditive(
   return simd::reduce_or(premul << uint4{0, 8, 16, 24});
 }
 
+// CG: Writes a solid color the way the shaders expect it for the given blend:
+// premultiplied with additiveness baked into alpha, or unmultiplied.
+static void write_paint_color(
+    volatile float* dst,
+    const ColorF& color,
+    bool premultiply,
+    float complementAdditiveness)
+{
+  const float m = premultiply ? color.a : 1.0f;
+  dst[0] = color.r * m;
+  dst[1] = color.g * m;
+  dst[2] = color.b * m;
+  dst[3] = color.a * complementAdditiveness;
+}
+
+// Converts 0..1 to a half float, rounding to nearest.
+static uint32_t unorm_to_f16(float x)
+{
+  x = math::clamp(x, 0.0f, 1.0f);
+  if (x < 1.0f / 16384) // Subnormal halves step by 2^-24.
+  {
+    return static_cast<uint32_t>(x * 16777216.0f + .5f);
+  }
+  // Drop 13 mantissa bits (rounding), and rebias the exponent from 127 to 15.
+  return ((math::bit_cast<uint32_t>(x) + 0x1000) >> 13) - ((127 - 15) << 10);
+}
+
+void PackColorToRGBA16F(const ColorF& color, uint32_t out[2])
+{
+  out[0] = unorm_to_f16(color.r) | (unorm_to_f16(color.g) << 16);
+  out[1] = unorm_to_f16(color.b) | (unorm_to_f16(color.a) << 16);
+}
+
 FlushUniforms::InverseViewports::InverseViewports(
     const FlushDescriptor& flushDesc,
     const PlatformFeatures& platformFeatures)
@@ -1225,7 +1258,7 @@ ContourPathParams ContourPathParams::Make(
       {
         // srcOver draws are premultiplied with additiveness baked into alpha.
         pathParams.paint.color = swizzleRiveColorToRGBAPremulAdditive(
-            draw.simplePaintValue().color,
+            draw.simplePaintValue().color.toInt(),
             1.f - draw.additiveness());
       }
       else if (
@@ -1234,13 +1267,13 @@ ContourPathParams ContourPathParams::Make(
       {
         // KHR-blend draws take premultiplied alpha and ignore additiveness.
         pathParams.paint.color = SwizzleRiveColorToRGBAPremul(
-            draw.simplePaintValue().color);
+            draw.simplePaintValue().color.toInt());
       }
       else
       {
         // Advanced-blend draws take unmultiplied color and ignore additiveness.
         pathParams.paint.color = SwizzleRiveColorToRGBA(
-            draw.simplePaintValue().color);
+            draw.simplePaintValue().color.toInt());
       }
       break;
     }
@@ -1269,6 +1302,7 @@ ContourPathParams ContourPathParams::Make(
 PathData::PathData(
     const PathDraw& draw,
     const ContourPathParams& pathParams,
+    InterlockMode interlockMode,
     const PlatformFeatures& platformFeatures,
     GradTextureLayout gradTextureLayout,
     const RenderTarget* renderTarget)
@@ -1323,6 +1357,19 @@ PathData::PathData(
 
     case PaintType::solidColor:
     {
+      if (draw.paintType() == PaintType::solidColor)
+      {
+        // CG: The shaders read solid colors from here rather than from the
+        // 8-bit m_shaderPaintValue. Follows ContourPathParams::Make().
+        const bool srcOver = draw.blendMode() == BlendMode::srcOver;
+        write_paint_color(
+            m_paintMatrix,
+            draw.simplePaintValue().color,
+            srcOver || (interlockMode == InterlockMode::depthStencil &&
+                        platformFeatures.supportsBlendAdvancedKHR),
+            srcOver ? 1.f - draw.additiveness() : 1.f);
+      }
+
       if (imageTexture != nullptr)
       {
         Mat2D matrix;
@@ -1387,6 +1434,7 @@ PathData::PathData(ColorInt clearColor)
   m_params = paint_type_to_glsl_id(PaintType::solidColor) |
              (ConvertBlendModeToPLSBlendMode(BlendMode::srcOver) << 4);
   m_shaderPaintValue = swizzleRiveColorToRGBAPremulAdditive(clearColor, 1.f);
+  write_paint_color(m_paintMatrix, ColorF(clearColor), true, 1.f);
 }
 
 void getGradientMatrixAndCoord(
@@ -1475,7 +1523,7 @@ void getGradientMatrixAndCoord(
 
 ImageDrawInstanceBase::ImageDrawInstanceBase(
     const Mat2D& matrix,
-    ColorInt color,
+    const ColorF& color,
     const ClipRectInverseMatrix* clipRectInverseMatrix,
     uint32_t clipID,
     BlendMode blendMode,
@@ -1542,12 +1590,11 @@ ImageDrawInstanceBase::ImageDrawInstanceBase(
                                      ? 1.f
                                      : 1.f - additiveness;
 
-  m_modulatedColor = swizzleRiveColorToRGBAPremulAdditive(
-      color,
-      complementAdditiveness);
+  write_paint_color(m_modulatedColor, color, true, complementAdditiveness);
   m_clipID = clipID;
   m_blendMode = ConvertBlendModeToPLSBlendMode(blendMode);
   m_zIndex = zIndex;
+  m_basePadding = 0;
 }
 
 const std::array<VertexAttribute, ImageDrawInstanceBase::AttributeCount>&
@@ -1558,7 +1605,7 @@ ImageDrawInstanceBase::getAttributes()
 
 ImageRectInstance::ImageRectInstance(
     const Mat2D& matrix,
-    ColorInt color,
+    const ColorF& color,
     const ClipRectInverseMatrix* clipRectInverseMatrix,
     uint32_t clipID,
     BlendMode blendMode,
@@ -1631,7 +1678,7 @@ ImageRectInstance::getAttributes()
 
 ImageMeshInstance::ImageMeshInstance(
     const Mat2D& matrix,
-    ColorInt modulatedColor,
+    const ColorF& modulatedColor,
     const ClipRectInverseMatrix* clipRectInverseMatrix,
     uint32_t clipID,
     BlendMode blendMode,

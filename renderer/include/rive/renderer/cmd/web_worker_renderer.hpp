@@ -362,9 +362,13 @@ public:
   }
   void modulateColor(ColorInt color, bool replace) override
   {
+    modulateColorF(ColorF(color), replace);
+  }
+  void modulateColorF(const ColorF& color, bool replace) override
+  {
     if (m_target != nullptr)
     {
-      m_target->modulateColor(color, replace);
+      m_target->modulateColorF(color, replace);
     }
   }
   bool currentTransform(Mat2D* out) const override

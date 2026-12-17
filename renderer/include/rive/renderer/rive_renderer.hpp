@@ -73,7 +73,11 @@ public:
       uint32_t indexCount,
       rcp<ImageMeshInstances>) override;
   void modulateOpacity(float opacity) override;
-  void modulateColor(ColorInt color, bool replace = false) override;
+  void modulateColor(ColorInt color, bool replace = false) override
+  {
+    modulateColorF(ColorF(color), replace);
+  }
+  void modulateColorF(const ColorF& color, bool replace = false) override;
 
   bool currentTransform(Mat2D* out) const override
   {
@@ -121,7 +125,7 @@ public:
   }
   ColorInt currentModulatedColor() const
   {
-    return m_renderStateStack.back().modulatedColor;
+    return m_renderStateStack.back().modulatedColor.toInt();
   }
 #endif
 
@@ -175,7 +179,7 @@ private:
   void makeClipRectInverseMatrix(RenderState& state);
 
   // A draw's color with this scope's modulation folded in.
-  ColorInt modulated(ColorInt color, float opacity) const;
+  ColorF modulated(const ColorF& color, float opacity) const;
 
   // Does the current transform collapse an axis (determinant exactly 0)?
   // Then whatever is drawn under it covers no area: strokes and feathers are

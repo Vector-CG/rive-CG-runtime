@@ -238,9 +238,9 @@ TEST_CASE("gradient-modulated-colors", "[RiveRenderer][opacity][gradient]")
 
   // The modulated gradient should have reduced alpha
   // 255 * 0.5 = 127.5, which rounds to 128
-  const ColorInt* modColors = modulated->colors();
-  CHECK(colorAlpha(modColors[0]) == 128);
-  CHECK(colorAlpha(modColors[1]) == 128);
+  const ColorF* modColors = modulated->colors();
+  CHECK(colorAlpha(modColors[0].toInt()) == 128);
+  CHECK(colorAlpha(modColors[1].toInt()) == 128);
 }
 
 // Test Gradient::getModulated caches the last-used modulated gradient.
@@ -312,9 +312,9 @@ TEST_CASE("gradient-radial-modulated", "[RiveRenderer][opacity][gradient]")
   CHECK(modulated->paintType() == PaintType::radialGradient);
 
   // Original alpha was 0x80 (128), modulating by 0.5 gives ~64
-  const ColorInt* modColors = modulated->colors();
-  CHECK(colorAlpha(modColors[0]) == 64);
-  CHECK(colorAlpha(modColors[1]) == 64);
+  const ColorF* modColors = modulated->colors();
+  CHECK(colorAlpha(modColors[0].toInt()) == 64);
+  CHECK(colorAlpha(modColors[1].toInt()) == 64);
 }
 
 // Test that drawing with gradient and modulated opacity works.

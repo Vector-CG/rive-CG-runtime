@@ -38,6 +38,28 @@ public:
       const float stops[],     // [count]
       size_t count) override;
 
+  rcp<RenderShader> makeLinearGradientF(
+      float sx,
+      float sy,
+      float ex,
+      float ey,
+      const ColorF colors[], // [count]
+      const float stops[],   // [count]
+      size_t count) override;
+
+  rcp<RenderShader> makeRadialGradientF(
+      float cx,
+      float cy,
+      float radius,
+      const ColorF colors[], // [count]
+      const float stops[],   // [count]
+      size_t count) override;
+
+  rcp<RenderShader> makeAngularGradientF(
+      const ColorF colors[], // [count]
+      const float stops[],   // [count]
+      size_t count) override;
+
   rcp<RenderPath> makeRenderPath(RawPath&, FillRule) override;
 
   rcp<RenderPath> makeEmptyRenderPath() override;

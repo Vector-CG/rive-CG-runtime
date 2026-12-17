@@ -160,7 +160,8 @@ public:
     }
     emitU8(RenderCmd::paintStyle, m_state.style);
   }
-  void color(ColorInt v) override
+  void color(ColorInt v) override { colorF(ColorF(v)); }
+  void colorF(const ColorF& v) override
   {
     if (absorbed(m_state.color, v) && m_colorKnown)
     {
@@ -295,7 +296,7 @@ private:
   // away from them is never written and the replay object keeps its own.
   struct State
   {
-    ColorInt color = 0xFF000000;
+    ColorF color = ColorF(0xFF000000);
     float thickness = 1;
     float feather = 0;
     float additiveness = 0;
