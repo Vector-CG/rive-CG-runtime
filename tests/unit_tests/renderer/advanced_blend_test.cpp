@@ -37,6 +37,7 @@ RIVE_GLSL_CROSS_CONSTRUCTORS
 #include "generated/shaders/constants.minified.glsl"
 // unmultiply_rgb(), min_component() and max_component() come from here rather
 // than from hand-written copies, so a change to them can't pass this test.
+#include "generated/shaders/common.glsl.exports.h" // CG: srgbToRec2020
 #include "generated/shaders/common.minified.glsl"
 #include "generated/shaders/advanced_blend.minified.glsl"
 
@@ -53,7 +54,8 @@ TEST_CASE("glsl_rec2020", "[advanced_blend]")
   {
     const float x = i / 255.f;
     const ColorF cpu = rive::gpu::SRGBToRec2020(ColorF(x, 1 - x, x * x, 1));
-    const half3 shader = srgb_to_rec2020(make_half3(x, 1 - x, x * x));
+    const half3 shader =
+        GLSL_srgbToRec2020_raw(make_half3(x, 1 - x, x * x));
     CHECK(std::abs(shader.x - cpu.r) < 1e-5f);
     CHECK(std::abs(shader.y - cpu.g) < 1e-5f);
     CHECK(std::abs(shader.z - cpu.b) < 1e-5f);

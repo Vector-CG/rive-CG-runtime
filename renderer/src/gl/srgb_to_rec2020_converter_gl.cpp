@@ -5,9 +5,12 @@
 #ifdef RIVE_DESKTOP_GL
 
 #include "rive/renderer/gl/gl_utils.hpp"
+#include "generated/shaders/common.glsl.hpp"
+#include "generated/shaders/constants.glsl.hpp"
 
 #include <algorithm>
 #include <cassert>
+#include <iterator>
 
 namespace rive::gpu
 {
@@ -17,34 +20,25 @@ constexpr GLuint GroupSize = 8;
 constexpr GLuint SourceUnit = 0;
 constexpr GLuint DestinationUnit = 0;
 
-// Keep in step with SRGBToRec2020() in gpu.cpp.
-constexpr const char* ShaderSource = R"GLSL(#version 430 core
+// Uses srgbToRec2020() from common.glsl, the same function gradients use. Names
+// start with '_' so they can't collide with the minifier's short names.
+constexpr const char* MainSource = R"GLSL(
 layout(local_size_x = 8, local_size_y = 8) in;
-uniform sampler2D source;
-uniform int level;
-uniform bool premultiplied;
-layout(binding = 0, rgba16f) uniform writeonly highp image2D destination;
+uniform sampler2D _source;
+uniform int _level;
+uniform bool _premultiplied;
+layout(binding = 0, rgba16f) uniform writeonly highp image2D _destination;
 void main()
 {
-  ivec2 coord = ivec2(gl_GlobalInvocationID.xy);
-  if (any(greaterThanEqual(coord, imageSize(destination))))
+  ivec2 _coord = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(_coord, imageSize(_destination))))
     return;
-  vec4 color = texelFetch(source, coord, level);
-  vec3 x = premultiplied ? (color.a > 0. ? color.rgb / color.a : vec3(0.))
-                         : color.rgb;
-  // Greys don't change, so they're left exact.
-  if (x.r != x.g || x.g != x.b)
-  {
-    x = clamp(x, vec3(0.), vec3(1.));
-    x = mix(x / 12.92, pow((x + .055) / 1.055, vec3(2.4)),
-            step(vec3(.04045), x));
-    x = vec3(dot(x, vec3(.6274039, .3292830, .0433131)),
-             dot(x, vec3(.0690973, .9195404, .0113623)),
-             dot(x, vec3(.0163914, .0880133, .8955953)));
-    x = mix(x * 12.92, 1.055 * pow(x, vec3(1. / 2.4)) - .055,
-            step(vec3(.0031308), x));
-  }
-  imageStore(destination, coord, vec4(x * color.a, color.a));
+  vec4 _color = texelFetch(_source, _coord, _level);
+  vec3 _rgb = _premultiplied
+                  ? (_color.a > 0. ? _color.rgb / _color.a : vec3(0.))
+                  : _color.rgb;
+  _rgb = )GLSL" GLSL_srgbToRec2020 R"GLSL((_rgb);
+  imageStore(_destination, _coord, vec4(_rgb * _color.a, _color.a));
 }
 )GLSL";
 
@@ -92,15 +86,25 @@ struct SavedState
 
 SRGBToRec2020ConverterGL::SRGBToRec2020ConverterGL()
 {
+  // Compiled the way Rive compiles its own shaders, for OpenGL 4.3.
+  GLCapabilities capabilities;
+  capabilities.contextVersionMajor = 4;
+  capabilities.contextVersionMinor = 3;
+  const char* sources[] = {glsl::constants, glsl::common, MainSource};
   m_program = glCreateProgram();
-  GLuint shader = glutils::CompileRawGLSL(GL_COMPUTE_SHADER, ShaderSource);
+  GLuint shader = glutils::CompileShader(GL_COMPUTE_SHADER,
+                                         nullptr,
+                                         0,
+                                         sources,
+                                         std::size(sources),
+                                         capabilities);
   glAttachShader(m_program, shader);
   glLinkProgram(m_program);
   glDeleteShader(shader);
-  m_levelLocation = glGetUniformLocation(m_program, "level");
-  m_premultipliedLocation = glGetUniformLocation(m_program, "premultiplied");
+  m_levelLocation = glGetUniformLocation(m_program, "_level");
+  m_premultipliedLocation = glGetUniformLocation(m_program, "_premultiplied");
   glProgramUniform1i(m_program,
-                     glGetUniformLocation(m_program, "source"),
+                     glGetUniformLocation(m_program, "_source"),
                      SourceUnit);
 }
 

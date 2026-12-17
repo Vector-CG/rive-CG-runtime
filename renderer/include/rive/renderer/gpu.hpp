@@ -283,9 +283,9 @@ struct PlatformFeatures
 // with the sRGB curve again. Textures the app supplies must already be in this
 // space, with the curve mirrored below 0 and continued above 1 for HDR.
 //
-// The same conversion is in common.glsl (gradients) and in
-// render_context_gl_impl.cpp (images). Keep the three in step; the "precision"
-// test compares them.
+// The GPU does the same conversion in srgbToRec2020() (common.glsl), for
+// gradients and, through SRGBToRec2020ConverterGL, for images. Keep the two in
+// step; the "precision" test compares them.
 ColorF SRGBToRec2020(const ColorF&);
 
 // CG: For clearing a render target. Premultiplied.

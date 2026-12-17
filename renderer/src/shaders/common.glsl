@@ -202,23 +202,24 @@ INLINE half3 unmultiply_rgb(half4 premul)
 }
 
 // CG: On OpenGL, colors are in Rec.2020 primaries with the sRGB curve, where 1
-// is graphics white. Converts an sRGB color, from 0 to 1. Keep in step with
-// SRGBToRec2020() in gpu.cpp.
+// is graphics white. Converts an sRGB color, from 0 to 1. Gradients and
+// SRGBToRec2020ConverterGL (decoded images) both use this one function; keep
+// SRGBToRec2020() in gpu.cpp in step with it.
 #if defined(GLSL) && !defined(@TARGET_SPIRV)
   #define REC2020
 
-INLINE half3 srgb_to_rec2020(half3 color)
+INLINE half3 @srgbToRec2020(half3 color)
 {
   half3 x = clamp(color, make_half3(.0), make_half3(1.));
   x = mix(x * (1. / 12.92),
           pow((x + .055) * (1. / 1.055), make_half3(2.4)),
-          greaterThanEqual(x, make_half3(.04045)));
+          greaterThan(x, make_half3(.04045)));
   x = make_half3(dot(x, make_half3(.6274039, .3292830, .0433131)),
                  dot(x, make_half3(.0690973, .9195404, .0113623)),
                  dot(x, make_half3(.0163914, .0880133, .8955953)));
   x = mix(x * 12.92,
           1.055 * pow(x, make_half3(1. / 2.4)) - .055,
-          greaterThanEqual(x, make_half3(.0031308)));
+          greaterThan(x, make_half3(.0031308)));
   // Greys don't change, so keep them exact.
   return color.r == color.g && color.g == color.b ? color : x;
 }

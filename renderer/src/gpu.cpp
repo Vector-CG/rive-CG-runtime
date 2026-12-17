@@ -1040,8 +1040,10 @@ static uint32_t swizzleRiveColorToRGBAPremulAdditive(
   return simd::reduce_or(premul << uint4{0, 8, 16, 24});
 }
 
+// CG: Keep in step with srgbToRec2020() in common.glsl.
 static float srgb_to_linear(float x)
 {
+  x = math::clamp(x, 0.f, 1.f);
   return x <= .04045f ? x * (1 / 12.92f) : powf((x + .055f) / 1.055f, 2.4f);
 }
 

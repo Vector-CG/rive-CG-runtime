@@ -129,7 +129,7 @@ INLINE half4 sample_gradient(float2 uv)
       x - x0);
   // The texture is sRGB, so that gradients run between their stops the way they
   // do in the Rive editor.
-  return make_half4(srgb_to_rec2020(color.rgb), color.a);
+  return make_half4(@srgbToRec2020(color.rgb), color.a);
 }
     #define SAMPLE_GRADIENT(UV) sample_gradient(UV)
   #else
