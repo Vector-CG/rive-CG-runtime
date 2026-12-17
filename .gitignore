@@ -71,3 +71,9 @@ tests/unit_tests/default.profraw
 
 # Local Skia checkouts from before we removed Skia
 /skia/
+
+# cg/build.ps1 output, and the dependencies it downloads
+/renderer/dependencies/
+/renderer/out/
+/tests/dependencies/
+/tests/out/
