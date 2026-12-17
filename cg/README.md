@@ -14,6 +14,8 @@ Rive's own files are marked with a `CG:` comment.
 | OpenGL's colour, gradient, canvas, MSAA and scratch buffers are `GL_RGBA16F` | Upstream draws into 8-bit textures of its own, whatever format the target has |
 | Shaders clamp colours to 0–1 when they store or read them | 8-bit textures did this automatically. Without it, anything drawn over an additive paint comes out too bright |
 | Gradients are blended in the shader | The GPU's texture filter only has 256 steps between two colours |
+| Fades, tints and translucent colours reach the shaders in float | Upstream rounds every colour to 8 bits after applying opacity, so a slow fade moves in at most 256 steps |
+| Colour keyframes, state machine blends and data binding mix in float | Upstream rounds every mixed colour to 8 bits |
 | Dithering is off by default | Rive's noise is sized for 8-bit output and is added by every draw, so it builds up |
 
 There is no setting to go back to 8-bit.
@@ -31,13 +33,21 @@ There is no setting to go back to 8-bit.
 
 - Only desktop OpenGL is supported. The D3D, Vulkan and Metal formats are
   unchanged, and WebGL, ANGLE and Android GL are untested and likely broken.
-- These are still 8-bit: colours and opacity in `.riv` files, colour animations
-  and decoded images. A slow fade moves in at most 256 steps.
+- Colours start out as 8-bit: in `.riv` files, colours set by the app or by
+  scripts, and decoded images. Everything Rive computes from them is float.
 - This isn't HDR. Colours stop at 1.0.
 - Use the default render mode. The others have problems with float targets:
   - In MSAA mode, hue, saturation, colour and luminosity blends can leave black
     pixels, because the driver does the blending.
   - In atomic, clockwise and MSAA modes, additive paints can go past 1.0.
+
+## Float colours in the code
+
+`ColorF` (in `rive/shapes/paint/color.hpp`) is the float version of `ColorInt`.
+The 8-bit calls all still work. Their float versions end in `F`:
+`RenderPaint::colorF()`, `Renderer::modulateColorF()`,
+`Factory::makeLinearGradientF()` and so on. A custom `RenderPaint`, `Renderer`
+or `Factory` that doesn't override them gets 8-bit colours.
 
 ## Building and testing
 
@@ -51,8 +61,8 @@ On Windows, with Visual Studio 2022 and Git for Windows:
 .\tests\out\release\precision.exe
 ```
 
-`precision` draws gradients and stacked layers whose exact colours are known,
-and fails if any render mode loses 10-bit precision. Run it after every merge
+`precision` draws gradients, stacked layers, fades and a colour animation whose
+exact colours are known, and fails if any render mode loses 10-bit precision. Run it after every merge
 from upstream, because a bad merge could bring 8-bit back without any error. Run
 it on each new GPU model too. So far it has only run on an NVIDIA RTX A6000.
 
@@ -67,4 +77,12 @@ mkdir tests\out\before
 headless and `-w` means "show a window", so don't pass both.
 
 Rive's unit tests don't build from the public source as it stands: two test
-files need code that only Rive has.
+files need code that only Rive has. With those two removed, expect these
+failures on Windows:
+
+- "ore d3d11" and "ore d3d12 renders and reads integer textures exactly", which
+  also fail upstream.
+- Recordings made with 8-bit colours: `time_based_interpolation`,
+  `echo_show_demo`, `virtualize_blendmode`, `advance_blend_mode-inputs` and
+  `advance_blend_mode-vms`. Ours differ by one or two 8-bit steps, and draw
+  shapes that 8-bit opacity would have rounded to invisible.
