@@ -151,3 +151,11 @@ do
         files({ RIVE_PLS_DIR .. '/shader_hotload/**.cpp' })
     end
 end
+
+-- CG: colour precision check for the 16-bit float OpenGL renderer.
+if rive_target_os == 'windows' then
+    rive_tools_project('precision', 'ConsoleApp')
+    do
+        files({ '../cg/precision/precision.cpp' })
+    end
+end
