@@ -77,3 +77,4 @@ tests/unit_tests/default.profraw
 /renderer/out/
 /tests/dependencies/
 /tests/out/
+/tests/unit_tests/out/
