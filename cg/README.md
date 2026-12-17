@@ -6,8 +6,9 @@ without banding.
 
 To use it in your own engine, start at [Adding it to an engine](#adding-it-to-an-engine).
 
-`main` is an untouched copy of upstream. `cg/main` is our version. Edits to
-Rive's own files are marked with a `CG:` comment.
+`main` is an untouched copy of upstream. `cg/main` is our version. The main
+edits to Rive's own files have a `CG:` comment, and `git diff main...cg/main`
+shows every change.
 
 ## What's different from upstream
 
@@ -21,6 +22,51 @@ Rive's own files are marked with a `CG:` comment.
 | Dithering is off by default | Rive's noise is sized for 8-bit output and is added by every draw, so it builds up |
 
 There is no setting to go back to 8-bit.
+
+### Other graphics APIs
+
+Float colours also changed the data that every backend sends to the shaders, so
+the Direct3D, Vulkan and WebGPU code was updated to match. They still draw into
+the same texture formats as upstream, and only OpenGL is supported here.
+
+| Backend | What changed | Tested |
+|---|---|---|
+| Direct3D 11 and 12 | Input layouts for gradients and images | Rive's drawing tests, within 5/255 of before the change |
+| Vulkan, WebGPU | Input layout for gradients | Never built or run |
+| Metal | Only the shared code and shaders | Never built or run |
+
+### Added files
+
+| File | What it's for |
+|---|---|
+| `cg/build.ps1` | Builds Rive's tools, or the libraries an engine links, from PowerShell |
+| `cg/precision/precision.cpp` | Checks that OpenGL keeps 10-bit precision |
+| `include/rive/color_property.hpp`, `src/color_property.cpp` | Keep the float value behind Rive's 8-bit colour properties |
+| `tests/unit_tests/runtime/float_color_test.cpp` | Unit tests for float colours |
+| `.github/README.md` | The front page on GitHub |
+
+### Merging from upstream
+
+Upstream changes many of the files we edit. Expect conflicts mostly in these:
+
+| Files | Our change |
+|---|---|
+| `renderer/src/gl/` | Float texture formats |
+| `renderer/src/shaders/` | Float storage, clamping and gradient blending |
+| `renderer/include/rive/renderer/gpu.hpp`, `renderer/src/gpu.cpp` | Float colours in the data sent to the shaders |
+| `renderer/src/render_context.cpp`, `draw.cpp`, `gradient.cpp` | Float opacity, tints and gradients |
+| `renderer/include/rive/renderer/cmd/`, `renderer/src/deferred_cmd.cpp` | Float colours in recorded drawing commands |
+| `src/artboard.cpp`, `src/text/`, `src/data_bind/`, `src/animation/` | Float colour values and mixing |
+
+A merge can also break things without a conflict. Check for:
+
+- New `GL_RGBA8` textures or `rgba8` shader storage in the OpenGL code.
+- New uses of `@gradTexture` that don't go through `SAMPLE_GRADIENT`.
+- New code that stores a mixed or faded colour as a `ColorInt`.
+- Changes to the structs in `gpu.hpp` that the shaders or a backend's input
+  layout don't match.
+
+Then run the [precision test](#building-and-testing) and Rive's drawing tests.
 
 ## Adding it to an engine
 
@@ -260,8 +306,9 @@ includes a Rive header. If you move from upstream, also:
 
 ## Limits
 
-- Only desktop OpenGL is supported. The D3D, Vulkan and Metal formats are
-  unchanged, and WebGL, ANGLE and Android GL are untested and likely broken.
+- Only desktop OpenGL is supported. See
+  [Other graphics APIs](#other-graphics-apis) for the rest. WebGL, ANGLE and
+  Android GL are untested and likely broken.
 - Colours start out as 8-bit: in `.riv` files, colours set by the app or by
   scripts, and decoded images. Everything Rive computes from them is float.
 - This isn't HDR. Colours stop at 1.0.
