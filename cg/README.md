@@ -2,7 +2,8 @@
 
 This fork of [rive-app/rive-runtime](https://github.com/rive-app/rive-runtime)
 renders in 16-bit float on OpenGL, so Rive-CG can feed 10-bit broadcast outputs
-without banding.
+without banding. It blends in linear Rec.2020, so graphics can be mixed with HDR
+video without clipping it.
 
 To use it in your own engine, start at [Adding it to an engine](#adding-it-to-an-engine).
 
@@ -15,7 +16,8 @@ shows every change.
 | Change | Why |
 |---|---|
 | OpenGL's colour, gradient, canvas, MSAA and scratch buffers are `GL_RGBA16F` | Upstream draws into 8-bit textures of its own, whatever format the target has |
-| Shaders clamp colours to 0–1 when they store or read them | 8-bit textures did this automatically. Without it, anything drawn over an additive paint comes out too bright |
+| OpenGL blends in linear Rec.2020, where 1.0 is graphics white | So HDR and wide-colour video can share a graphic without being clipped (see [Colour](#colour)) |
+| Additive paints stop at graphics white, or at the brightness already underneath | They couldn't go past white in 8-bit either. HDR video under them keeps its highlights |
 | Gradients are blended in the shader | The GPU's texture filter only has 256 steps between two colours |
 | Fades, tints and translucent colours reach the shaders in float | Upstream rounds every colour to 8 bits after applying opacity, so a slow fade moves in at most 256 steps |
 | Colour keyframes, state machine blends and data binding mix in float | Upstream rounds every mixed colour to 8 bits |
@@ -53,7 +55,7 @@ Upstream changes many of the files we edit. Expect conflicts mostly in these:
 | Files | Our change |
 |---|---|
 | `renderer/src/gl/` | Float texture formats |
-| `renderer/src/shaders/` | Float storage, clamping and gradient blending |
+| `renderer/src/shaders/` | Float storage, linear Rec.2020, gradient blending and blend modes |
 | `renderer/include/rive/renderer/gpu.hpp`, `renderer/src/gpu.cpp` | Float colours in the data sent to the shaders |
 | `renderer/src/render_context.cpp`, `draw.cpp`, `gradient.cpp` | Float opacity, tints and gradients |
 | `renderer/include/rive/renderer/cmd/`, `renderer/src/deferred_cmd.cpp` | Float colours in recorded drawing commands |
@@ -63,6 +65,8 @@ A merge can also break things without a conflict. Check for:
 
 - New `GL_RGBA8` textures or `rgba8` shader storage in the OpenGL code.
 - New uses of `@gradTexture` that don't go through `SAMPLE_GRADIENT`.
+- New places that send a colour to the GPU without `SRGBToLinearRec2020()`, or
+  that upload an image without converting it.
 - New code that stores a mixed or faded colour as a `ColorInt`.
 - Changes to the structs in `gpu.hpp` that the shaders or a backend's input
   layout don't match.
@@ -71,7 +75,7 @@ Then run the [precision test](#building-and-testing) and Rive's drawing tests.
 
 ## Adding it to an engine
 
-These steps are for a Windows engine built with MSVC that renders with OpenGL 4.2
+These steps are for a Windows engine built with MSVC that renders with OpenGL 4.3
 or newer. The code and CMake settings below were compiled and run in debug and
 release.
 
@@ -255,12 +259,14 @@ The finished texture holds:
   The colour is the fill and alpha is the key. Check whether your keyer expects
   premultiplied fill. If you apply a curve or other colour correction, divide by
   alpha first and multiply again afterwards.
-- **Display-ready values:** colours are as they were picked in the Rive editor,
-  not linear light. Leave `GL_FRAMEBUFFER_SRGB` off.
+- **Linear Rec.2020:** 1.0 is graphics white, and HDR video can go above it.
+  Convert it to your output's colour space and curve before dithering (see
+  [Colour](#colour)). Leave `GL_FRAMEBUFFER_SRGB` off.
 - **The bottom row first**, as usual in OpenGL. Video normally starts at the top,
   so flip it when you convert or read it back.
 
-Dither once, in the last step that reduces the frame to 10 bits:
+Dither once, in the last step that reduces the frame to 10 bits. This example
+assumes `color` has already been converted to the output's curve:
 
 ```glsl
 #version 420
@@ -303,10 +309,12 @@ image->setTexture(texture, textureWidth, textureHeight, [slot] {
 });
 ```
 
-Textures must be `GL_RGBA8`, `GL_RGB10_A2`, `GL_RGBA16` or `GL_RGBA16F`, with
-premultiplied alpha and the top row first. Use one of the 16-bit formats for
-10-bit video with alpha, because `GL_RGB10_A2` has only 2 bits of it. Debug
-builds stop with a message if a texture can't be used.
+Textures must be in linear Rec.2020, with premultiplied alpha and the top row
+first. Rive doesn't convert them, so convert video as you upload it (see
+[Colour](#colour)). Use `GL_RGBA16F`: it holds HDR above 1.0, and has enough
+dark levels for linear light. The other formats Rive accepts (`GL_RGBA8`,
+`GL_RGB10_A2`, `GL_RGBA16`) stop at 1.0, and 8 or 10 bits band in the shadows
+when they're linear. Debug builds stop with a message if a texture can't be used.
 
 **The size isn't fixed:**
 
@@ -341,6 +349,7 @@ After pulling a new version, rebuild the libraries **and** every file that
 includes a Rive header. If you move from upstream, also:
 
 - Change your scene texture and readback to more than 8 bits.
+- Convert your video to linear Rec.2020, and the finished frame to your output.
 - Add the dither step.
 - Override the float calls in any `Factory`, `Renderer` or `RenderPaint` of your
   own (see [Float colours in the code](#float-colours-in-the-code)).
@@ -354,11 +363,65 @@ includes a Rive header. If you move from upstream, also:
   scripts, and decoded images. Everything Rive computes from them is float. For
   images with more than 8 bits, use
   [your own textures](#video-and-other-live-images).
-- This isn't HDR. Colours stop at 1.0.
+- Graphics themselves aren't HDR or wide colour. Colours from `.riv` files are
+  sRGB and stop at graphics white. Only the app's textures go beyond it.
+- Scripts that draw with the GPU directly (`ore`) write their colours as they
+  are, so they look brighter than in the Rive editor.
 - Use the default render mode. The others have problems with float targets:
-  - In MSAA mode, hue, saturation, colour and luminosity blends can leave black
-    pixels, because the driver does the blending.
-  - In atomic, clockwise and MSAA modes, additive paints can go past 1.0.
+  - In MSAA mode, hue, saturation, colour and luminosity blends could leave black
+    pixels. This hasn't been checked again since blending moved to linear.
+  - In atomic, clockwise and MSAA modes, additive paints can go past graphics
+    white.
+
+## Colour
+
+Rive blends in **linear Rec.2020**: linear light, with the Rec.2020 (BT.2020)
+primaries. 1.0 is graphics white. It is 203 nits in HDR, which is 75% in HLG
+and 58% in PQ, as BT.2408 recommends.
+
+| Input | What happens |
+|---|---|
+| Colours and gradients from `.riv` files, the app and scripts | Converted from sRGB on their way to the GPU |
+| Images Rive decodes (PNG, JPEG, WebP, KTX2) | Converted from sRGB once, on the GPU, when they load, and kept as `GL_RGBA16F` |
+| The app's textures (`ExternalImageGL`, `adoptImageTexture()`) | Used as they are: convert them first |
+| The clear colour | Converted from sRGB |
+
+**Graphics look as they were designed**, with these exceptions, because light now
+mixes the way it does in a camera:
+
+- Anything translucent, such as panels, shadows, glows and soft edges, is lighter
+  than in the Rive editor. 50% black over white is half the light (188 in 8-bit
+  sRGB), where the editor shows 128.
+- Text is slightly bolder when light on dark, and thinner when dark on light.
+
+Check graphics in the engine before they go on air. Solid colours, gradients
+between their stops, and blend modes such as multiply and overlay look as they do
+in the editor. Multiply, screen, darken and lighten also work on HDR video; the
+other blend modes clip it to graphics white where they touch it.
+
+### Converting video and output
+
+The engine does both conversions, for example with OpenColorIO. With graphics
+white at 203 nits on a 1000 nit HLG display, a 10-bit HLG/BT.2020 video frame
+that goes in and straight back out keeps every code, super-whites included.
+`precision` checks this.
+
+- **Video in:** decode its curve to linear light, with 1.0 at graphics white,
+  and convert its primaries to Rec.2020. For sRGB or Rec.709 video, use
+  `SRGBToLinearRec2020()` (in `rive/renderer/gpu.hpp`) or the same maths in a
+  shader: decode the curve, then multiply by this matrix.
+
+  ```text
+  0.6274039  0.3292830  0.0433131
+  0.0690973  0.9195404  0.0113623
+  0.0163914  0.0880133  0.8955953
+  ```
+
+  Divide by alpha first and multiply again afterwards, and never change alpha.
+- **Output:** un-premultiply, convert to the output's primaries and curve, then
+  premultiply again if the keyer wants it. For SDR Rec.709, highlights above 1.0
+  have to be clipped or rolled off. Don't use an ACES tone-mapping view for
+  graphics, because it darkens graphics white.
 
 ## Float colours in the code
 
@@ -382,7 +445,9 @@ On Windows, with Visual Studio 2022 and Git for Windows:
 
 `precision` draws gradients, stacked layers, fades, a colour animation and the
 app's own textures, whose exact colours are known, and fails if any render mode
-loses 10-bit precision. It also tests `ExternalImageGL`. Run it after every merge
+loses 10-bit precision. It also tests `ExternalImageGL`, the conversion of every
+kind of colour to linear Rec.2020, blend modes, HDR images, and HLG video
+passing through unchanged. Run it after every merge
 from upstream, because a bad merge could bring 8-bit back without any error. Run
 it on each new GPU model too. So far it has only run on an NVIDIA RTX A6000.
 
