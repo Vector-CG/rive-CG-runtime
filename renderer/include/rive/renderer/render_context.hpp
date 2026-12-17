@@ -124,7 +124,10 @@ public:
     bool enableInkbleed = false;
     // Use atomic mode (preferred) or depthStencil instead of rasterOrdering.
     bool disableRasterOrdering = false;
-    DitherMode ditherMode = DitherMode::interleavedGradientNoise;
+    // CG: Off by default (upstream: interleavedGradientNoise). The noise is sized
+    // for 8-bit targets and is added by every draw, so it builds up with overdraw.
+    // Dither once instead, when converting the finished frame for output.
+    DitherMode ditherMode = DitherMode::none;
     TriangulationThresholds triangulationThresholds;
 
     // If nonzero, frames are split up into virtual tiles of this size.
