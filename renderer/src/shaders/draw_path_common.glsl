@@ -111,6 +111,27 @@ PLS_BLOCK_END
   #endif
 
 SAMPLER_LINEAR_WRAP(GRAD_TEXTURE_IDX, gradSampler)
+  // CG: The GPU's linear filter only has 256 steps between two texels, which
+  // isn't enough for 10-bit output. On OpenGL, blend the texels in the shader.
+  #if defined(GLSL) && !defined(@TARGET_SPIRV)
+INLINE half4 sample_gradient(float2 uv)
+{
+  float x = uv.x * GRAD_TEXTURE_WIDTH - .5;
+  float x0 = floor(x);
+  int y = int(uv.y / uniforms.gradTextureYScale);
+  // Wrap around at the edges, like gradSampler does.
+  int wrapMask = int(GRAD_TEXTURE_WIDTH) - 1;
+  int2 texel0 = int2(int(x0) & wrapMask, y);
+  int2 texel1 = int2((int(x0) + 1) & wrapMask, y);
+  return mix(TEXEL_FETCH(@gradTexture, texel0),
+             TEXEL_FETCH(@gradTexture, texel1),
+             x - x0);
+}
+    #define SAMPLE_GRADIENT(UV) sample_gradient(UV)
+  #else
+    #define SAMPLE_GRADIENT(UV)                                                \
+      TEXTURE_SAMPLE_LOD(@gradTexture, gradSampler, UV, .0)
+  #endif
   // Metal defines @VERTEX and @FRAGMENT at the same time, so yield to the
   // vertex definition of gaussianIntegralSampler in this case.
   #ifdef @FEATHER_ATLAS_BLIT

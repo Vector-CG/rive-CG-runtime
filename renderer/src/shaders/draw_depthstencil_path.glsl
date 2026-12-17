@@ -487,7 +487,7 @@ FRAG_DATA_MAIN(half4, @drawFragmentMain)
         v_paint,
         uniforms.gradTextureYScale,
         uniforms.gradTextureYBias);
-    color = TEXTURE_SAMPLE_LOD(@gradTexture, gradSampler, gradTexCoord, .0);
+    color = SAMPLE_GRADIENT(gradTexCoord);
     if (isStroke())
     {
       color.a *= getGradientCoverage(v_paint);

@@ -710,7 +710,7 @@ INLINE void resolve_paint(
         uniforms.gradTextureYScale,
         uniforms.gradTextureYBias);
 
-    fragColorOut = TEXTURE_SAMPLE_LOD(@gradTexture, gradSampler, uv, 0.0);
+    fragColorOut = SAMPLE_GRADIENT(uv);
     if (!paintHasAdvancedBlend) // If not advanced blend then premultiply.
     {
       fragColorOut.rgb *= fragColorOut.a;
@@ -1068,11 +1068,7 @@ ATOMIC_PLS_MAIN(@drawFragmentMain)
 
     // Our gradient texture is not mipmapped. Issue a texture sample that
     // explicitly does not find derivatives for LOD computation.
-    half4 gradColor = TEXTURE_SAMPLE_LOD(
-        @gradTexture,
-        gradSampler,
-        gradientTexCoord,
-        0.0);
+    half4 gradColor = SAMPLE_GRADIENT(gradientTexCoord);
     // Gradients are always unmultiplied so we don't lose color data while
     // doing the hardware filter, so premultiply that and then modulate it
     // with the (already premultiplied) image.

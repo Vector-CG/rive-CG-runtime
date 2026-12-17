@@ -373,7 +373,7 @@ INLINE half4 find_paint_color(
         paint,
         uniforms.gradTextureYScale,
         uniforms.gradTextureYBias);
-    color = TEXTURE_SAMPLE_LOD(@gradTexture, gradSampler, gradientTexCoord, .0);
+    color = SAMPLE_GRADIENT(gradientTexCoord);
 
     // Gradients are always unmultiplied so we don't lose color data while
     // doing the hardware filter.
