@@ -4,6 +4,8 @@ This fork of [rive-app/rive-runtime](https://github.com/rive-app/rive-runtime)
 renders in 16-bit float on OpenGL, so Rive-CG can feed 10-bit broadcast outputs
 without banding.
 
+To use it in your own engine, start at [Adding it to an engine](#adding-it-to-an-engine).
+
 `main` is an untouched copy of upstream. `cg/main` is our version. Edits to
 Rive's own files are marked with a `CG:` comment.
 
@@ -20,14 +22,241 @@ Rive's own files are marked with a `CG:` comment.
 
 There is no setting to go back to 8-bit.
 
-## Using it
+## Adding it to an engine
 
-- **Render into a `GL_RGBA16F` framebuffer.** An 8-bit one still works, but the
-  extra precision is lost, and banding looks worse than upstream because Rive no
-  longer dithers.
-- **Dither once**, when converting the finished frame to 10-bit.
-- `FramebufferRenderTargetGL` accepts any format. The texture given to
-  `TextureRenderTargetGL` must be `GL_RGBA16F`. Debug builds check this.
+These steps are for a Windows engine built with MSVC that renders with OpenGL 4.2
+or newer. The code and CMake settings below were compiled and run in debug and
+release.
+
+### 1. Build and link the libraries
+
+```powershell
+.\cg\build.ps1 engine          # debug and release, in renderer\out\<config>
+```
+
+This needs Visual Studio 2022 and Git for Windows. The libraries use the dynamic
+C++ runtime (`/MD`, or `/MDd` for debug).
+
+```cmake
+set(RIVE_ROOT "path/to/this/repository")
+set(RIVE_LIBS "${RIVE_ROOT}/renderer/out/$<IF:$<CONFIG:Debug>,debug,release>")
+
+target_compile_features(my_engine PRIVATE cxx_std_17)
+target_include_directories(my_engine SYSTEM PRIVATE
+    "${RIVE_ROOT}/include"
+    "${RIVE_ROOT}/renderer/include"
+    "${RIVE_ROOT}/renderer/glad"
+    "${RIVE_ROOT}/renderer/glad/include")
+target_compile_definitions(my_engine PRIVATE
+    RIVE_DESKTOP_GL RIVE_WINDOWS RIVE_CANVAS RIVE_ORE
+    ORE_BACKEND_GL ORE_BACKEND_D3D11 ORE_BACKEND_D3D12
+    WITH_RIVE_TEXT WITH_RIVE_LAYOUT YOGA_EXPORT=
+    WITH_RIVE_AUDIO EXTERNAL_RIVE_AUDIO_ENGINE
+    MA_NO_DEVICE_IO MA_NO_RESOURCE_MANAGER
+    WITH_RIVE_SCRIPTING WITH_RIVE_SCRIPTING_LUAU RIVE_DECODERS
+    _USE_MATH_DEFINES NOMINMAX $<$<CONFIG:Debug>:DEBUG>)
+
+foreach(lib rive_pls_renderer rive rive_decoders rive_harfbuzz rive_sheenbidi
+            rive_yoga libpng zlib libjpeg libwebp miniaudio luau_vm)
+    target_link_libraries(my_engine PRIVATE "${RIVE_LIBS}/${lib}.lib")
+endforeach()
+target_link_libraries(my_engine PRIVATE
+    opengl32 d3d11 d3d12 dxgi d3dcompiler dxguid)
+```
+
+**Keep the definitions exactly in step with the library build.** They change the
+layout of Rive's classes, so a mismatch can compile, link and then crash. It
+helps to put all the code that includes Rive headers in one library of its own.
+
+Rive's libraries contain their own copy of the glad OpenGL loader. If your
+engine also uses glad, expect duplicate symbols when linking. Use Rive's copy for
+both, or a different loader for your own code.
+
+### 2. Set up
+
+Do this once on the render thread, with your OpenGL context current:
+
+```cpp
+#include <windows.h>
+#include <glad_custom.h>
+#include "rive/animation/state_machine_instance.hpp"
+#include "rive/artboard.hpp"
+#include "rive/file.hpp"
+#include "rive/renderer/gl/render_context_gl_impl.hpp"
+#include "rive/renderer/gl/render_target_gl.hpp"
+#include "rive/renderer/render_context.hpp"
+#include "rive/renderer/rive_renderer.hpp"
+#include "rive/viewmodel/viewmodel_instance.hpp"
+
+using namespace rive;
+using namespace rive::gpu;
+
+static GLADapiproc loadGL(const char* name)
+{
+    // Windows returns null, or a small number, for OpenGL 1.1 functions.
+    auto proc = wglGetProcAddress(name);
+    auto value = reinterpret_cast<intptr_t>(proc);
+    if (value >= -1 && value <= 3)
+        proc = GetProcAddress(GetModuleHandleA("opengl32.dll"), name);
+    return reinterpret_cast<GLADapiproc>(proc);
+}
+
+// Load OpenGL before creating Rive's context. Both calls can fail.
+if (!gladLoadCustomLoader(loadGL))
+    return false;
+std::unique_ptr<RenderContext> context = RenderContextGLImpl::MakeContext();
+if (!context)
+    return false;
+
+// The texture Rive draws into. It must be GL_RGBA16F, and you own it.
+GLuint texture;
+glGenTextures(1, &texture);
+glBindTexture(GL_TEXTURE_2D, texture);
+glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, width, height);
+
+auto target = make_rcp<TextureRenderTargetGL>(width, height);
+target->setTargetTexture(texture);
+```
+
+If you only have a framebuffer, use
+`make_rcp<FramebufferRenderTargetGL>(width, height, framebuffer, 0)` instead,
+where 0 is its MSAA sample count. Rive then makes an extra full-frame copy. It
+accepts any format, but an 8-bit one loses the extra precision and bands more
+than upstream, because Rive no longer dithers.
+
+To change size, make a new texture and a new target.
+
+### 3. Load a graphic
+
+```cpp
+// bytes is a std::vector<uint8_t> holding the .riv file.
+rcp<File> file = File::import({bytes.data(), bytes.size()}, context.get());
+if (!file)
+    return false;
+
+std::unique_ptr<ArtboardInstance> artboard = file->artboardDefault();
+if (!artboard)
+    return false;
+
+// Null if the graphic has no state machine.
+auto stateMachine = artboard->defaultStateMachine();
+if (!stateMachine && artboard->stateMachineCount() > 0)
+    stateMachine = artboard->stateMachineAt(0);
+
+// The graphic's data. Keep this pointer to set its properties later.
+auto data = file->createDefaultViewModelInstance(artboard.get());
+if (data)
+{
+    if (stateMachine)
+        stateMachine->bindViewModelInstance(data);
+    else
+        artboard->bindViewModelInstance(data);
+}
+```
+
+`file->artboardNamed("Name")` picks a specific artboard. Only scripts signed by
+Rive run.
+
+### 4. Draw each frame
+
+```cpp
+auto* gl = context->static_impl_cast<RenderContextGLImpl>();
+gl->invalidateGLState(); // Your engine has used OpenGL since the last frame.
+
+RenderContext::FrameDescriptor frame;
+frame.renderTargetWidth = width;
+frame.renderTargetHeight = height;
+frame.clearColor = 0x00000000; // Transparent, so alpha is the key.
+context->beginFrame(frame);
+
+// seconds is the time since the last frame, such as 1 / 50.0f.
+if (stateMachine)
+    stateMachine->advanceAndApply(seconds);
+else
+    artboard->advance(seconds);
+
+RiveRenderer renderer(context.get());
+renderer.save();
+renderer.align(Fit::contain,
+               Alignment::center,
+               AABB(0, 0, float(width), float(height)),
+               artboard->bounds());
+artboard->draw(&renderer);
+renderer.restore();
+
+RenderContext::FlushResources flush;
+flush.renderTarget = target.get();
+context->flush(flush); // The drawing reaches OpenGL here.
+
+gl->unbindGLInternalResources(); // Your engine can use OpenGL again.
+```
+
+- **Time:** use your output's frame duration rather than a wall clock, so motion
+  stays even.
+- **Layers:** draw several graphics, back to front, between one `beginFrame()`
+  and `flush()`.
+- **OpenGL state:** `unbindGLInternalResources()` only unbinds Rive's buffers,
+  textures and framebuffer. It doesn't restore your settings, so set your own
+  program, viewport, blending, scissor, culling, depth and stencil state
+  afterwards.
+
+### 5. Send it to a 10-bit output
+
+The finished texture holds:
+
+- **Premultiplied colour:** red, green and blue are already multiplied by alpha.
+  The colour is the fill and alpha is the key. Check whether your keyer expects
+  premultiplied fill. If you apply a curve or other colour correction, divide by
+  alpha first and multiply again afterwards.
+- **Display-ready values:** colours are as they were picked in the Rive editor,
+  not linear light. Leave `GL_FRAMEBUFFER_SRGB` off.
+- **The bottom row first**, as usual in OpenGL. Video normally starts at the top,
+  so flip it when you convert or read it back.
+
+Dither once, in the last step that reduces the frame to 10 bits:
+
+```glsl
+#version 420
+layout(binding = 0) uniform sampler2D scene;
+out vec4 fragColor;
+
+void main()
+{
+    vec4 color = clamp(texelFetch(scene, ivec2(gl_FragCoord.xy), 0), 0.0, 1.0);
+    float noise = fract(52.9829189 *
+                        fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    fragColor = floor(color * 1023.0 + noise) / 1023.0;
+}
+```
+
+This is for full-range RGB. For video-range RGB or YUV, convert first and dither
+the final code values. `GL_RGB10_A2` has only 2 bits of alpha, so write the key
+to a separate target.
+
+### Threads, audio and shutdown
+
+- **Threads:** import, draw and release graphics on the render thread. With
+  `context` as the factory, importing creates OpenGL textures and buffers, and
+  releasing a graphic deletes them. Importing on another thread needs a custom
+  `Factory` that delays that work.
+- **Audio:** this build never opens a sound card. Make an engine with
+  `AudioEngine::Make(2, 48000)`, give it to the graphic with
+  `artboard->audioEngine(engine)`, then call `engine->readAudioFrames()` for each
+  video frame's worth of interleaved float samples. Clear your buffer first,
+  because it can return fewer samples than you asked for, or none while nothing
+  is playing.
+- **Shutdown:** while the OpenGL context is still current, release the state
+  machine, artboard, data, file and target, then `context`, then your texture.
+
+### Updating
+
+After pulling a new version, rebuild the libraries **and** every file that
+includes a Rive header. If you move from upstream, also:
+
+- Change your scene texture and readback to more than 8 bits.
+- Add the dither step.
+- Override the float calls in any `Factory`, `Renderer` or `RenderPaint` of your
+  own (see [Float colours in the code](#float-colours-in-the-code)).
 
 ## Limits
 
