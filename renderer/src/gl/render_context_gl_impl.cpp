@@ -896,15 +896,12 @@ GLuint RenderContextGLImpl::convertImageToRec2020(
   }
   GLuint texture;
   glGenTextures(1, &texture);
-  // The caller left srgbTexture bound to the active unit. The converter puts
-  // that binding back.
   glBindTexture(GL_TEXTURE_2D, texture);
   glTexStorage2D(GL_TEXTURE_2D,
                  static_cast<GLsizei>(levelCount),
                  GL_RGBA16F,
                  width,
                  height);
-  glBindTexture(GL_TEXTURE_2D, srgbTexture);
   m_imageConverter->convert(srgbTexture,
                             texture,
                             width,
@@ -912,6 +909,7 @@ GLuint RenderContextGLImpl::convertImageToRec2020(
                             levelsToConvert,
                             true);
   glDeleteTextures(1, &srgbTexture);
+  // The caller expects the image bound to the active unit.
   glBindTexture(GL_TEXTURE_2D, texture);
   return texture;
 }
@@ -4312,7 +4310,7 @@ std::unique_ptr<RenderContext> RenderContextGLImpl::MakeContext(
     std::unique_ptr<PixelLocalStorageImpl> plsImpl,
     ShaderCompilationMode shaderCompilationMode)
 {
-  // CG: The GPU's own blend modes don't know that we blend in linear Rec.2020.
+  // CG: The GPU's own blend modes clamp colours to 0-1, and ours go above 1.
   // Without them, Rive uses the ones in advanced_blend.glsl.
   capabilities.KHR_blend_equation_advanced = false;
   capabilities.KHR_blend_equation_advanced_coherent = false;
