@@ -236,7 +236,7 @@ VERTEX_MAIN(@drawVertexMain, Attrs, attrs, _vertexID, _instanceID)
     // CG: Solid colors are stored in float, in place of the paint matrix.
     v_paint = uintBitsToFloat(STORAGE_BUFFER_LOAD4(
         @pathBuffer,
-        pathID * PATH_DATA_ELEMENT_COUNT + 3u));
+        pathID * PATH_DATA_ELEMENT_COUNT + PATH_DATA_SOLID_COLOR_IDX));
   }
   #if defined(@ENABLE_CLIPPING) && !defined(@FEATHER_ATLAS_BLIT)
   else if (@ENABLE_CLIPPING && paintType == CLIP_UPDATE_PAINT_TYPE)

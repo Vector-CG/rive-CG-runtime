@@ -1077,19 +1077,51 @@ void UnpackClearColorToRec2020(ColorInt color, float out[4])
   out[3] = converted.a;
 }
 
-// CG: Writes a solid color the way the shaders expect it for the given blend:
-// premultiplied with additiveness baked into alpha, or unmultiplied.
+// CG: How a solid color is encoded for the shaders. ContourPathParams::Make()
+// writes the 8-bit color and PathData the float one; both go through this, so
+// a change to the rules from upstream can't reach only one of them.
+enum class SolidColorForm
+{
+  // srcOver draws are premultiplied with additiveness baked into alpha.
+  premultipliedAdditive,
+  // KHR-blend draws take premultiplied alpha and ignore additiveness.
+  premultiplied,
+  // Advanced-blend draws take unmultiplied color and ignore additiveness.
+  unmultiplied,
+};
+
+static SolidColorForm solid_color_form(
+    const PathDraw& draw,
+    InterlockMode interlockMode,
+    const PlatformFeatures& platformFeatures)
+{
+  if (draw.blendMode() == BlendMode::srcOver)
+  {
+    return SolidColorForm::premultipliedAdditive;
+  }
+  if (interlockMode == InterlockMode::depthStencil &&
+      platformFeatures.supportsBlendAdvancedKHR)
+  {
+    return SolidColorForm::premultiplied;
+  }
+  return SolidColorForm::unmultiplied;
+}
+
+// CG: Writes a float solid color in the given form. 'complementAdditiveness'
+// (1 - additiveness) only applies to premultipliedAdditive.
 static void write_paint_color(
     volatile float* dst,
     const ColorF& color,
-    bool premultiply,
-    float complementAdditiveness)
+    SolidColorForm form,
+    float complementAdditiveness = 1.f)
 {
-  const float m = premultiply ? color.a : 1.0f;
+  const float m = form == SolidColorForm::unmultiplied ? 1.f : color.a;
   dst[0] = color.r * m;
   dst[1] = color.g * m;
   dst[2] = color.b * m;
-  dst[3] = color.a * complementAdditiveness;
+  dst[3] = form == SolidColorForm::premultipliedAdditive
+               ? color.a * complementAdditiveness
+               : color.a;
 }
 
 // Converts 0..1 to a half float, rounding to nearest.
@@ -1291,26 +1323,23 @@ ContourPathParams ContourPathParams::Make(
     case PaintType::solidColor:
     {
       // GLSL expects little-endian RGBA.
-      if (draw.blendMode() == BlendMode::srcOver)
+      // CG: The shaders read the float copy that PathData writes, not this
+      // one. Both follow solid_color_form().
+      switch (solid_color_form(draw, interlockMode, platformFeatures))
       {
-        // srcOver draws are premultiplied with additiveness baked into alpha.
-        pathParams.paint.color = swizzleRiveColorToRGBAPremulAdditive(
-            draw.simplePaintValue().color.toInt(),
-            1.f - draw.additiveness());
-      }
-      else if (
-          interlockMode == InterlockMode::depthStencil &&
-          platformFeatures.supportsBlendAdvancedKHR)
-      {
-        // KHR-blend draws take premultiplied alpha and ignore additiveness.
-        pathParams.paint.color = SwizzleRiveColorToRGBAPremul(
-            draw.simplePaintValue().color.toInt());
-      }
-      else
-      {
-        // Advanced-blend draws take unmultiplied color and ignore additiveness.
-        pathParams.paint.color = SwizzleRiveColorToRGBA(
-            draw.simplePaintValue().color.toInt());
+        case SolidColorForm::premultipliedAdditive:
+          pathParams.paint.color = swizzleRiveColorToRGBAPremulAdditive(
+              draw.simplePaintValue().color.toInt(),
+              1.f - draw.additiveness());
+          break;
+        case SolidColorForm::premultiplied:
+          pathParams.paint.color = SwizzleRiveColorToRGBAPremul(
+              draw.simplePaintValue().color.toInt());
+          break;
+        case SolidColorForm::unmultiplied:
+          pathParams.paint.color = SwizzleRiveColorToRGBA(
+              draw.simplePaintValue().color.toInt());
+          break;
       }
       break;
     }
@@ -1396,15 +1425,16 @@ PathData::PathData(
     {
       if (draw.paintType() == PaintType::solidColor)
       {
-        // CG: The shaders read solid colors from here rather than from the
-        // 8-bit m_shaderPaintValue. Follows ContourPathParams::Make().
-        const bool srcOver = draw.blendMode() == BlendMode::srcOver;
+        // CG: The shaders read solid colors from here, at
+        // PATH_DATA_SOLID_COLOR_IDX, rather than from the 8-bit
+        // m_shaderPaintValue.
+        static_assert(offsetof(PathData, m_paintMatrix) ==
+                      PATH_DATA_SOLID_COLOR_IDX * 16);
         write_paint_color(
             m_paintMatrix,
             ColorForShaders(draw.simplePaintValue().color, platformFeatures),
-            srcOver || (interlockMode == InterlockMode::depthStencil &&
-                        platformFeatures.supportsBlendAdvancedKHR),
-            srcOver ? 1.f - draw.additiveness() : 1.f);
+            solid_color_form(draw, interlockMode, platformFeatures),
+            1.f - draw.additiveness());
       }
 
       if (imageTexture != nullptr)
@@ -1474,8 +1504,7 @@ PathData::PathData(ColorInt clearColor,
   m_shaderPaintValue = swizzleRiveColorToRGBAPremulAdditive(clearColor, 1.f);
   write_paint_color(m_paintMatrix,
                     ColorForShaders(ColorF(clearColor), platformFeatures),
-                    true,
-                    1.f);
+                    SolidColorForm::premultipliedAdditive);
 }
 
 void getGradientMatrixAndCoord(
@@ -1631,7 +1660,10 @@ ImageDrawInstanceBase::ImageDrawInstanceBase(
                                      ? 1.f
                                      : 1.f - additiveness;
 
-  write_paint_color(m_modulatedColor, color, true, complementAdditiveness);
+  write_paint_color(m_modulatedColor,
+                    color,
+                    SolidColorForm::premultipliedAdditive,
+                    complementAdditiveness);
   m_clipID = clipID;
   m_blendMode = ConvertBlendModeToPLSBlendMode(blendMode);
   m_zIndex = zIndex;

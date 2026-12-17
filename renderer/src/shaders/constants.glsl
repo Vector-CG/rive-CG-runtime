@@ -489,6 +489,8 @@
 
 // PathData has a specific number of uint32x4 elements in it.
 #define PATH_DATA_ELEMENT_COUNT 9u
+// CG: The uint32x4 of PathData that holds a solid color in float.
+#define PATH_DATA_SOLID_COLOR_IDX 3u
 
 #ifdef __cplusplus
   #if __cplusplus >= 201703

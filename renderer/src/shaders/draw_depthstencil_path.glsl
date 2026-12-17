@@ -378,7 +378,7 @@ VERTEX_MAIN(@drawVertexMain, Attrs, attrs, _vertexIdx, _instanceIdx)
       // CG: Solid colors are stored in float, in place of the paint matrix.
       v_paint = uintBitsToFloat(STORAGE_BUFFER_LOAD4(
           @pathBuffer,
-          pathID * PATH_DATA_ELEMENT_COUNT + 3u));
+          pathID * PATH_DATA_ELEMENT_COUNT + PATH_DATA_SOLID_COLOR_IDX));
       if (paintHasAdvancedBlend)
       {
         // Advanced blends take an unmultiplied color, so coverage only
