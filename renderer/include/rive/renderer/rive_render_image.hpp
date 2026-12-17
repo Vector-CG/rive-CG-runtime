@@ -38,6 +38,13 @@ protected:
     m_texture = std::move(texture);
   }
 
+  // CG: For ExternalImageGL, whose texture can be a different size from the
+  // image. Drawing only uses the image's size.
+  void resetTextureOfAnySize(rcp<gpu::Texture> texture)
+  {
+    m_texture = std::move(texture);
+  }
+
   // Used by the android runtime to send m_texture off to the worker thread to
   // be deleted.
   gpu::Texture* releaseTexture() { return m_texture.release(); }

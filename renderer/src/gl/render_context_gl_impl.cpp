@@ -879,6 +879,109 @@ rcp<Texture> RenderContextGLImpl::adoptImageTexture(
   return make_rcp<TextureGLImpl>(width, height, textureID, m_capabilities);
 }
 
+// CG: A texture that belongs to the app.
+class BorrowedTextureGLImpl : public TextureGLImpl
+{
+public:
+  BorrowedTextureGLImpl(
+      uint32_t width,
+      uint32_t height,
+      GLuint textureID,
+      std::function<void()> onReleased)
+      : TextureGLImpl(width, height, textureID, GLCapabilities{})
+      , m_onReleased(std::move(onReleased))
+  {}
+
+  ~BorrowedTextureGLImpl() override
+  {
+    m_texture.detach();
+    if (m_onReleased)
+    {
+      m_onReleased();
+    }
+  }
+
+private:
+  std::function<void()> m_onReleased;
+};
+
+#if defined(DEBUG) && defined(RIVE_DESKTOP_GL)
+// CG: Returns what is wrong with a borrowed texture, or null. GL would draw
+// most of these mistakes as black or in the wrong colours, without an error.
+static const char* find_borrowed_texture_problem(
+    uint32_t width,
+    uint32_t height,
+    GLuint textureID)
+{
+  constexpr GLenum RGBA16 = 0x805B; // Not in the GLES headers.
+  if (!glIsTexture(textureID))
+  {
+    return "it isn't a texture in the current OpenGL context";
+  }
+  GLint previousTexture;
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousTexture);
+  while (glGetError() != GL_NO_ERROR)
+  {}
+  glBindTexture(GL_TEXTURE_2D, textureID);
+  if (glGetError() != GL_NO_ERROR)
+  {
+    return "it isn't a GL_TEXTURE_2D";
+  }
+  auto getLevel = [](GLint level, GLenum parameter) {
+    GLint value = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, level, parameter, &value);
+    return value;
+  };
+  GLint maxLevel = 0, immutable = 0;
+  glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, &maxLevel);
+  glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_IMMUTABLE_FORMAT, &immutable);
+  const GLenum format = getLevel(0, GL_TEXTURE_INTERNAL_FORMAT);
+  const char* problem = nullptr;
+  if (getLevel(0, GL_TEXTURE_WIDTH) != static_cast<GLint>(width) ||
+      getLevel(0, GL_TEXTURE_HEIGHT) != static_cast<GLint>(height))
+  {
+    problem = "its size isn't the size that was given";
+  }
+  else if (
+      format != GL_RGBA8 && format != GL_RGB10_A2 && format != RGBA16 &&
+      format != GL_RGBA16F)
+  {
+    problem = "its format must be GL_RGBA8, GL_RGB10_A2, GL_RGBA16 or "
+              "GL_RGBA16F";
+  }
+  else if (
+      !immutable && maxLevel > 0 && (width > 1 || height > 1) &&
+      getLevel(1, GL_TEXTURE_WIDTH) == 0)
+  {
+    problem = "it has no mipmaps, so use glTexStorage2D or set "
+              "GL_TEXTURE_MAX_LEVEL to 0";
+  }
+  glBindTexture(GL_TEXTURE_2D, previousTexture);
+  return problem;
+}
+#endif
+
+rcp<Texture> RenderContextGLImpl::BorrowImageTexture(
+    uint32_t width,
+    uint32_t height,
+    GLuint textureID,
+    std::function<void()> onReleased)
+{
+#if defined(DEBUG) && defined(RIVE_DESKTOP_GL)
+  if (const char* problem =
+          find_borrowed_texture_problem(width, height, textureID))
+  {
+    fprintf(stderr, "Can't use texture %u: %s.\n", textureID, problem);
+    assert(false);
+  }
+#endif
+  return make_rcp<BorrowedTextureGLImpl>(
+      width,
+      height,
+      textureID,
+      std::move(onReleased));
+}
+
 #ifdef RIVE_CANVAS
 void RenderContextGLImpl::ensureCanvasBacking(gpu::RenderCanvas* canvas)
 {

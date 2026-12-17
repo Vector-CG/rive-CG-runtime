@@ -41,6 +41,7 @@ the same texture formats as upstream, and only OpenGL is supported here.
 |---|---|
 | `cg/build.ps1` | Builds Rive's tools, or the libraries an engine links, from PowerShell |
 | `cg/precision/precision.cpp` | Checks that OpenGL keeps 10-bit precision |
+| `renderer/include/rive/renderer/gl/external_image_gl.hpp` | Shows the app's own OpenGL textures as an image |
 | `include/rive/color_property.hpp`, `src/color_property.cpp` | Keep the float value behind Rive's 8-bit colour properties |
 | `tests/unit_tests/runtime/float_color_test.cpp` | Unit tests for float colours |
 | `.github/README.md` | The front page on GitHub |
@@ -279,6 +280,46 @@ This is for full-range RGB. For video-range RGB or YUV, convert first and dither
 the final code values. `GL_RGB10_A2` has only 2 bits of alpha, so write the key
 to a separate target.
 
+### Video and other live images
+
+`ExternalImageGL` shows your own OpenGL textures in a graphic's image property,
+so you can feed it video, a live input or anything else you can draw. It keeps
+the full precision of 10 and 16-bit textures.
+
+```cpp
+#include "rive/renderer/gl/external_image_gl.hpp"
+#include "rive/viewmodel/viewmodel_instance_asset_image.hpp"
+
+// Once. The size is what the graphic sees, whatever size the textures are.
+auto image = make_rcp<ExternalImageGL>(1920, 1080);
+if (auto* value = data->propertyValue("photo"))
+    value->as<ViewModelInstanceAssetImage>()->value(image.get());
+
+// For each new video frame, on the render thread, before beginFrame().
+image->setTexture(texture, textureWidth, textureHeight, [slot] {
+    // Rive has finished with this texture, but the GPU may not have. Wait for
+    // the fence before reusing the texture.
+    slot->fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+});
+```
+
+Textures must be `GL_RGBA8`, `GL_RGB10_A2`, `GL_RGBA16` or `GL_RGBA16F`, with
+premultiplied alpha and the top row first. Use one of the 16-bit formats for
+10-bit video with alpha, because `GL_RGB10_A2` has only 2 bits of it. Debug
+builds stop with a message if a texture can't be used.
+
+**The size isn't fixed:**
+
+- **Texture size** can change with every `setTexture()`. The picture is stretched
+  to the image's size, so the graphic's layout doesn't move.
+- **Image size** changes with `image->resize(width, height)`. Set the image on
+  its property again afterwards, so layouts measure it. Do this when the new
+  video has a different shape and the graphic should adapt to it.
+
+The comments in
+[external_image_gl.hpp](../renderer/include/rive/renderer/gl/external_image_gl.hpp)
+have the full rules.
+
 ### Threads, audio and shutdown
 
 - **Threads:** import, draw and release graphics on the render thread. With
@@ -310,7 +351,9 @@ includes a Rive header. If you move from upstream, also:
   [Other graphics APIs](#other-graphics-apis) for the rest. WebGL, ANGLE and
   Android GL are untested and likely broken.
 - Colours start out as 8-bit: in `.riv` files, colours set by the app or by
-  scripts, and decoded images. Everything Rive computes from them is float.
+  scripts, and decoded images. Everything Rive computes from them is float. For
+  images with more than 8 bits, use
+  [your own textures](#video-and-other-live-images).
 - This isn't HDR. Colours stop at 1.0.
 - Use the default render mode. The others have problems with float targets:
   - In MSAA mode, hue, saturation, colour and luminosity blends can leave black
@@ -337,8 +380,9 @@ On Windows, with Visual Studio 2022 and Git for Windows:
 .\tests\out\release\precision.exe
 ```
 
-`precision` draws gradients, stacked layers, fades and a colour animation whose
-exact colours are known, and fails if any render mode loses 10-bit precision. Run it after every merge
+`precision` draws gradients, stacked layers, fades, a colour animation and the
+app's own textures, whose exact colours are known, and fails if any render mode
+loses 10-bit precision. It also tests `ExternalImageGL`. Run it after every merge
 from upstream, because a bad merge could bring 8-bit back without any error. Run
 it on each new GPU model too. So far it has only run on an NVIDIA RTX A6000.
 

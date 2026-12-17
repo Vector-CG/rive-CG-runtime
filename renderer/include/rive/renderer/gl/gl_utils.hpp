@@ -167,6 +167,9 @@ public:
   static Texture Zero() { return Texture(0); }
   static Texture Adopt(GLuint id) { return Texture(id); }
 
+  // CG: Gives up the name without deleting it.
+  GLuint detach() { return std::exchange(m_id, 0); }
+
 private:
   explicit Texture(GLuint adoptedID) : GLObject(adoptedID) {}
 };

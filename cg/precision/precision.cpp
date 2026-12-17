@@ -7,6 +7,7 @@
 
 #include "rive/animation/keyframe_color.hpp"
 #include "rive/math/raw_path.hpp"
+#include "rive/renderer/gl/external_image_gl.hpp"
 #include "rive/renderer/gl/render_context_gl_impl.hpp"
 #include "rive/renderer/gl/render_target_gl.hpp"
 #include "rive/renderer/render_context.hpp"
@@ -34,6 +35,7 @@ constexpr int Width = 1920;
 constexpr int Height = 64;
 constexpr int LayerCount = 20;
 constexpr int LayerAlpha = 0x10;
+constexpr GLenum GL_RGBA16 = 0x805B; // Not in Rive's GLES headers.
 
 using FrameDescriptor = RenderContext::FrameDescriptor;
 
@@ -146,6 +148,69 @@ rcp<RenderImage> makeWhiteImage(RenderContext* context)
       pixels.data()));
 }
 
+// Makes a texture from premultiplied float RGBA pixels.
+GLuint makeTexture(
+    GLenum format,
+    int width,
+    int height,
+    const std::vector<float>& pixels)
+{
+  GLuint texture;
+  glGenTextures(1, &texture);
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glTexStorage2D(GL_TEXTURE_2D, 1, format, width, height);
+  glTexSubImage2D(
+      GL_TEXTURE_2D,
+      0,
+      0,
+      0,
+      width,
+      height,
+      GL_RGBA,
+      GL_FLOAT,
+      pixels.data());
+  glBindTexture(GL_TEXTURE_2D, 0);
+  return texture;
+}
+
+// Draws the app's own texture, holding every 10-bit level at the given alpha.
+void drawExternalRamp(
+    RenderContext* context,
+    Renderer* renderer,
+    GLenum format,
+    float alpha)
+{
+  // Atomic mode softens the edges of every image, by up to 8 pixels at this
+  // size, so draw a wider one and clip it.
+  constexpr int Margin = 16;
+  constexpr int TextureWidth = Width + Margin * 2;
+  std::vector<float> pixels;
+  for (int x = 0; x < TextureWidth; ++x)
+  {
+    const int visible = std::min(std::max(x - Margin, 0), Width - 1);
+    const float level = (visible * 1024 / Width) / 1023.f * alpha;
+    pixels.insert(pixels.end(), {level, level, level, alpha});
+  }
+  const GLuint texture = makeTexture(format, TextureWidth, 1, pixels);
+  auto* impl = context->static_impl_cast<RenderContextGLImpl>();
+  impl->invalidateGLState();
+
+  // The graphic sees a taller image than the texture, which is one pixel high.
+  auto image = make_rcp<ExternalImageGL>(TextureWidth, Height * 2);
+  image->setTexture(texture, TextureWidth, 1, [texture] {
+    glDeleteTextures(1, &texture);
+  });
+  RawPath path;
+  path.addRect({0, 0, Width, Height});
+  renderer->clipPath(context->makeRenderPath(path, FillRule::clockwise).get());
+  renderer->translate(-Margin, -Height / 2);
+  renderer->drawImage(
+      image.get(),
+      ImageSampler::LinearClamp(),
+      BlendMode::srcOver,
+      1);
+}
+
 // Draws one frame and returns the green channel of its middle row.
 std::vector<float> render(
     RenderContext* context,
@@ -225,6 +290,106 @@ bool check(const Scene& scene, const std::vector<float>& actual)
       maxError);
   return passed;
 }
+
+// Checks that ExternalImageGL shows the right texture at the right size, and
+// gives each texture back once, when Rive has finished with it.
+int checkExternalImages(RenderContext* context, const Mode& mode)
+{
+  struct Loan
+  {
+    GLuint texture;
+    int releases = 0;
+    GLsync fence = nullptr;
+  };
+  int failures = 0;
+  auto expect = [&](bool passed, const char* what) {
+    printf("  %-4s external image: %s\n", passed ? "ok" : "FAIL", what);
+    failures += passed ? 0 : 1;
+  };
+  // Grey textures of different sizes.
+  auto makeLoan = [](int width, int height, float grey) {
+    std::vector<float> pixels;
+    for (int i = 0; i < width * height; ++i)
+    {
+      pixels.insert(pixels.end(), {grey, grey, grey, 1});
+    }
+    return Loan{makeTexture(GL_RGBA16F, width, height, pixels)};
+  };
+  auto lend = [](ExternalImageGL* image, Loan* loan, int width, int height) {
+    image->setTexture(loan->texture, width, height, [loan] {
+      loan->releases++;
+      loan->fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    });
+  };
+  Loan small = makeLoan(4, 4, .25f);
+  Loan large = makeLoan(300, 100, .5f);
+  Loan unused = makeLoan(8, 8, .75f);
+
+  auto image = make_rcp<ExternalImageGL>(400, Height);
+  auto afterDraw = [] {};
+  auto draw = [&](const std::function<void()>& after) {
+    const Scene scene = {"", [&](RenderContext*, Renderer* renderer) {
+                           renderer->drawImage(
+                               image.get(),
+                               ImageSampler::LinearClamp(),
+                               BlendMode::srcOver,
+                               1);
+                           after();
+                         }};
+    return render(context, mode, scene);
+  };
+  // The image covers x = 0 to 'width', and nothing else. Stay clear of its
+  // edges, which are soft in atomic mode.
+  auto shows = [](const std::vector<float>& row, int width, float grey) {
+    return std::fabs(row[20] - grey) < .001f &&
+           std::fabs(row[width - 20] - grey) < .001f && row[width + 3] == 0;
+  };
+
+  expect(draw(afterDraw)[200] == 0, "draws nothing without a texture");
+
+  lend(image.get(), &small, 4, 4);
+  expect(
+      shows(draw(afterDraw), 400, .25f) && small.releases == 0,
+      "keeps its size when the texture is smaller");
+
+  lend(image.get(), &large, 300, 100);
+  expect(
+      small.releases == 1 && small.fence != nullptr && large.releases == 0,
+      "gives a texture back when it's replaced");
+  expect(
+      shows(draw(afterDraw), 400, .5f),
+      "shows the new texture, which is another size");
+
+  bool releasedTooSoon = false;
+  auto row = draw([&] {
+    lend(image.get(), &unused, 8, 8);
+    releasedTooSoon = large.releases != 0;
+  });
+  expect(
+      shows(row, 400, .5f) && !releasedTooSoon && large.releases == 1,
+      "keeps a replaced texture until the frame that drew it is sent");
+
+  image->resize(1000, Height);
+  expect(shows(draw(afterDraw), 1000, .75f), "can change size");
+
+  image->clearTexture();
+  expect(
+      draw(afterDraw)[200] == 0 && unused.releases == 1,
+      "gives its texture back when cleared");
+
+  lend(image.get(), &small, 4, 4);
+  image = nullptr;
+  expect(small.releases == 2, "gives its texture back when destroyed");
+
+  bool survived = true;
+  for (Loan* loan : {&small, &large, &unused})
+  {
+    survived = survived && glIsTexture(loan->texture);
+    glDeleteTextures(1, &loan->texture);
+  }
+  expect(survived, "never deletes the app's textures");
+  return failures;
+}
 } // namespace
 
 int main()
@@ -267,6 +432,7 @@ int main()
   };
 
   auto unit = [](int x) { return (x + .5) / Width; };
+  auto externalRamp = [](int x) { return (x * 1024 / Width) / 1023.; };
   const Scene scenes[] = {
       {"dark gradient",
        [](RenderContext* context, Renderer* renderer) {
@@ -431,6 +597,30 @@ int main()
        },
        unit,
        1},
+      {"app's RGB10_A2 texture",
+       [](RenderContext* context, Renderer* renderer) {
+         drawExternalRamp(context, renderer, GL_RGB10_A2, 1);
+       },
+       externalRamp,
+       .6},
+      {"app's RGBA16 texture",
+       [](RenderContext* context, Renderer* renderer) {
+         drawExternalRamp(context, renderer, GL_RGBA16, 1);
+       },
+       externalRamp,
+       .6},
+      {"app's RGBA16F texture",
+       [](RenderContext* context, Renderer* renderer) {
+         drawExternalRamp(context, renderer, GL_RGBA16F, 1);
+       },
+       externalRamp,
+       .6},
+      {"app's translucent texture",
+       [](RenderContext* context, Renderer* renderer) {
+         drawExternalRamp(context, renderer, GL_RGBA16, .5f);
+       },
+       [=](int x) { return externalRamp(x) / 2; },
+       .6},
       // Keyframes from one dark grey to another, halfway through a blend.
       {"colour animation",
        [](RenderContext* context, Renderer* renderer) {
@@ -484,6 +674,10 @@ int main()
           break;
         }
         failures += check(scene, actual) ? 0 : 1;
+      }
+      if (context->frameInterlockMode() == mode.expected)
+      {
+        failures += checkExternalImages(context.get(), mode);
       }
     }
     if (GLenum error = glGetError())

@@ -9,6 +9,7 @@
 #include "rive/renderer/gl/gl_utils.hpp"
 #include "rive/renderer/render_context_helper_impl.hpp"
 
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -65,6 +66,14 @@ public:
       uint32_t width,
       uint32_t height,
       GLuint textureID);
+
+  // CG: Wraps a texture without taking ownership. Calls 'onReleased' once Rive
+  // has finished with it. Most callers want ExternalImageGL instead.
+  static rcp<Texture> BorrowImageTexture(
+      uint32_t width,
+      uint32_t height,
+      GLuint textureID,
+      std::function<void()> onReleased);
 
 #ifdef RIVE_CANVAS
   void ensureCanvasBacking(gpu::RenderCanvas* canvas) override;
