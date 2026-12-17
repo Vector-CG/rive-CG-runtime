@@ -28,7 +28,14 @@ void ViewModelInstanceAssetImage::propertyValueChanged()
 
 void ViewModelInstanceAssetImage::value(RenderImage* image)
 {
-  if (m_imageAsset->renderImage() == image)
+  // CG: Upstream ignores an image that is already set. An ExternalImageGL can
+  // change size, and layouts only measure it again if they're told.
+  const int width = image != nullptr ? image->width() : 0;
+  const int height = image != nullptr ? image->height() : 0;
+  const bool resized = width != m_imageWidth || height != m_imageHeight;
+  m_imageWidth = width;
+  m_imageHeight = height;
+  if (m_imageAsset->renderImage() == image && !resized)
   {
     propertyValue(-1);
     return;

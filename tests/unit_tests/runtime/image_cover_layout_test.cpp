@@ -21,6 +21,12 @@ class SizedImage : public RenderImage
 public:
   SizedImage(uint32_t width, uint32_t height)
   {
+    resize(width, height);
+  }
+
+  // CG: ExternalImageGL can change size after it's bound.
+  void resize(uint32_t width, uint32_t height)
+  {
     m_Width = width;
     m_Height = height;
   }
@@ -460,4 +466,34 @@ TEST_CASE(
     CHECK(size.x == 95);
     CHECK(size.y == 160);
   }
+}
+
+// CG: See ExternalImageGL::resize().
+TEST_CASE(
+    "Setting a resized image again measures it again",
+    "[image][layout][data binding]")
+{
+  ImageLayoutScene scene;
+  auto property = scene.bindImageProperty();
+  auto image = make_rcp<SizedImage>(64, 32);
+  property->value(image.get());
+  scene.advance();
+  scene.checkSlot(64, 32);
+
+  // Nothing changed, so there's nothing to redo.
+  ImageIdentityRenderer renderer;
+  scene.artboard.draw(&renderer);
+  REQUIRE_FALSE(scene.artboard.didChange());
+  property->value(image.get());
+  CHECK_FALSE(scene.artboard.didChange());
+
+  image->resize(200, 100);
+  property->value(image.get());
+  scene.advance();
+  scene.checkSlot(200, 100);
+
+  property->value(nullptr);
+  property->value(image.get());
+  scene.advance();
+  scene.checkSlot(200, 100);
 }

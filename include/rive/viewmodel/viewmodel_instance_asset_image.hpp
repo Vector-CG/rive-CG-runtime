@@ -22,6 +22,9 @@ public:
 
 private:
   rcp<ImageAsset> m_imageAsset = nullptr;
+  // CG: The image's size when it was last set.
+  int m_imageWidth = 0;
+  int m_imageHeight = 0;
 };
 } // namespace rive
 
