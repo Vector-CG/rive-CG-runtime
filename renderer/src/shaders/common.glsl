@@ -201,38 +201,26 @@ INLINE half3 unmultiply_rgb(half4 premul)
   return premul.rgb * (premul.a != .0 ? 1. / premul.a : .0);
 }
 
-// CG: On OpenGL, colors are blended in linear Rec.2020, where 1 is graphics
-// white. Keep in step with SRGBToLinearRec2020() in gpu.cpp.
+// CG: On OpenGL, colors are in Rec.2020 primaries with the sRGB curve, where 1
+// is graphics white. Converts an sRGB color, from 0 to 1. Keep in step with
+// SRGBToRec2020() in gpu.cpp.
 #if defined(GLSL) && !defined(@TARGET_SPIRV)
-  #define LINEAR_REC2020
+  #define REC2020
 
-// Both curves are mirrored below 0, and carry on above 1.
-INLINE half3 srgb_to_linear_rec2020(half3 color)
+INLINE half3 srgb_to_rec2020(half3 color)
 {
-  half3 x = abs(color);
-  half3 linear = mix(
-                     x * (1. / 12.92),
-                     pow((x + .055) * (1. / 1.055), make_half3(2.4)),
-                     greaterThanEqual(x, make_half3(.04045))) *
-                 sign(color);
-  return make_half3(
-      dot(linear, make_half3(.6274039, .3292830, .0433131)),
-      dot(linear, make_half3(.0690973, .9195404, .0113623)),
-      dot(linear, make_half3(.0163914, .0880133, .8955953)));
-}
-
-INLINE half3 linear_rec2020_to_srgb(half3 color)
-{
-  half3 linear = make_half3(
-      dot(color, make_half3(1.6604910, -.5876411, -.0728499)),
-      dot(color, make_half3(-.1245505, 1.1328999, -.0083494)),
-      dot(color, make_half3(-.0181508, -.1005789, 1.1187297)));
-  half3 x = abs(linear);
-  return mix(
-             x * 12.92,
-             1.055 * pow(x, make_half3(1. / 2.4)) - .055,
-             greaterThanEqual(x, make_half3(.0031308))) *
-         sign(linear);
+  half3 x = clamp(color, make_half3(.0), make_half3(1.));
+  x = mix(x * (1. / 12.92),
+          pow((x + .055) * (1. / 1.055), make_half3(2.4)),
+          greaterThanEqual(x, make_half3(.04045)));
+  x = make_half3(dot(x, make_half3(.6274039, .3292830, .0433131)),
+                 dot(x, make_half3(.0690973, .9195404, .0113623)),
+                 dot(x, make_half3(.0163914, .0880133, .8955953)));
+  x = mix(x * 12.92,
+          1.055 * pow(x, make_half3(1. / 2.4)) - .055,
+          greaterThanEqual(x, make_half3(.0031308)));
+  // Greys don't change, so keep them exact.
+  return color.r == color.g && color.g == color.b ? color : x;
 }
 #endif
 

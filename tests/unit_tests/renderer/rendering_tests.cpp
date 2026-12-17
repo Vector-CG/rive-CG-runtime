@@ -20,18 +20,18 @@
 using namespace rive;
 using namespace rive::gpu;
 
-// CG: What an opaque color reads back as. OpenGL blends in linear Rec.2020, so
-// its colors are converted on the way in.
+// CG: What an opaque color reads back as. OpenGL works in Rec.2020, so its
+// colors are converted on the way in.
 static std::array<int, 4> expectedPixel(ColorInt color,
                                         const RenderContext* renderContext)
 {
   if (renderContext != nullptr &&
-      renderContext->platformFeatures().blendsInLinearRec2020)
+      renderContext->platformFeatures().worksInRec2020)
   {
-    const ColorF linear = SRGBToLinearRec2020(ColorF(color));
-    return {int(std::lround(linear.r * 255)),
-            int(std::lround(linear.g * 255)),
-            int(std::lround(linear.b * 255)),
+    const ColorF converted = SRGBToRec2020(ColorF(color));
+    return {int(std::lround(converted.r * 255)),
+            int(std::lround(converted.g * 255)),
+            int(std::lround(converted.b * 255)),
             int(colorAlpha(color))};
   }
   return {int(colorRed(color)),

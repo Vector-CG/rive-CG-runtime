@@ -317,21 +317,18 @@ INLINE half3 advanced_color_blend(half3 src, half4 dstPremul, ushort mode)
   // NOTE: (X,Y,Z) always == 1, so it is ignored in this implementation.
   //       Also, since (X,Y,Z) == 1, alpha simplifies to standard src-over
   //       rules: A = Ad * (1 - As) + As
-    #ifdef LINEAR_REC2020
-  // CG: The blend modes are designed for sRGB values, so convert to sRGB and
-  // back. Four of them also work above 1, for HDR images. The others need 0..1.
-  half3 srcSRGB = linear_rec2020_to_srgb(src);
-  half3 dstSRGB = linear_rec2020_to_srgb(unmultiply_rgb(dstPremul));
+    #ifdef REC2020
+  // CG: HDR images can go past 1. Four blend modes work there; the others are
+  // only defined from 0 to 1.
+  half3 blendSrc = src;
+  half4 blendDst = dstPremul;
   if (mode != BLEND_MODE_MULTIPLY && mode != BLEND_MODE_SCREEN &&
       mode != BLEND_MODE_DARKEN && mode != BLEND_MODE_LIGHTEN)
   {
-    srcSRGB = clamp(srcSRGB, make_half3(.0), make_half3(1.));
-    dstSRGB = clamp(dstSRGB, make_half3(.0), make_half3(1.));
+    blendSrc = clamp(src, make_half3(.0), make_half3(1.));
+    blendDst.rgb = clamp(dstPremul.rgb, make_half3(.0), dstPremul.aaa);
   }
-  half3 coeffs = srgb_to_linear_rec2020(advanced_blend_coeffs(
-      srcSRGB,
-      make_half4(dstSRGB * dstPremul.a, dstPremul.a),
-      mode));
+  half3 coeffs = advanced_blend_coeffs(blendSrc, blendDst, mode);
     #else
   half3 coeffs = advanced_blend_coeffs(src, dstPremul, mode);
     #endif

@@ -127,7 +127,7 @@ template <int N> vec<N> sign(vec<N> x)
       vec<N>(-1),
       simd::if_then_else(x > 0, vec<N>(1), vec<N>(0)));
 }
-// CG: For the linear Rec.2020 conversions in common.glsl.
+// CG: For the Rec.2020 conversion in common.glsl.
 template <int N> vec<N> pow(vec<N> x, vec<N> y)
 {
   vec<N> result;

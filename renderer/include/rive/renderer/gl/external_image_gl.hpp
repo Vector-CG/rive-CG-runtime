@@ -24,9 +24,11 @@ namespace rive::gpu
 // It draws nothing until it has a texture. Textures must be:
 //
 //   - GL_TEXTURE_2D, in GL_RGBA8, GL_RGB10_A2, GL_RGBA16 or GL_RGBA16F.
-//   - Linear Rec.2020, premultiplied. 1 is graphics white (203 nits in HDR).
-//     Rive doesn't convert them. HDR goes above 1, which needs GL_RGBA16F; the
-//     other formats hold 0 to 1, and have too few dark levels in 8 or 10 bits.
+//   - Rec.2020 primaries with the sRGB curve, premultiplied after encoding. 1 is
+//     graphics white (203 nits in HDR). For HDR, the curve carries on above 1
+//     (1.055 * x^(1/2.4) - .055) and is mirrored below 0. Rive doesn't convert
+//     them. HDR goes above 1, which needs GL_RGBA16F; the other formats hold 0
+//     to 1.
 //   - Stored with the top row of the picture first.
 //   - Complete: made with glTexStorage2D, or with GL_TEXTURE_MAX_LEVEL set to
 //     the last mipmap. One level is enough. Mipmaps look better when shrunk.

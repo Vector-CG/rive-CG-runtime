@@ -1045,26 +1045,36 @@ static float srgb_to_linear(float x)
   return x <= .04045f ? x * (1 / 12.92f) : powf((x + .055f) / 1.055f, 2.4f);
 }
 
-ColorF SRGBToLinearRec2020(const ColorF& color)
+static float linear_to_srgb(float x)
 {
+  return x <= .0031308f ? x * 12.92f : 1.055f * powf(x, 1 / 2.4f) - .055f;
+}
+
+ColorF SRGBToRec2020(const ColorF& color)
+{
+  // Greys don't change. Returning them as they are keeps white exactly 1, which
+  // images are multiplied by.
+  if (color.r == color.g && color.g == color.b)
+  {
+    return color;
+  }
   const float r = srgb_to_linear(color.r);
   const float g = srgb_to_linear(color.g);
   const float b = srgb_to_linear(color.b);
-  // Rec.709 to Rec.2020 primaries (ITU-R BT.2087).
-  return {
-      .6274039f * r + .3292830f * g + .0433131f * b,
-      .0690973f * r + .9195404f * g + .0113623f * b,
-      .0163914f * r + .0880133f * g + .8955953f * b,
-      color.a};
+  // Rec.709 to Rec.2020 primaries (ITU-R BT.2087). sRGB colors stay in 0..1.
+  return {linear_to_srgb(.6274039f * r + .3292830f * g + .0433131f * b),
+          linear_to_srgb(.0690973f * r + .9195404f * g + .0113623f * b),
+          linear_to_srgb(.0163914f * r + .0880133f * g + .8955953f * b),
+          color.a};
 }
 
-void UnpackClearColorToLinearRec2020(ColorInt color, float out[4])
+void UnpackClearColorToRec2020(ColorInt color, float out[4])
 {
-  const ColorF linear = SRGBToLinearRec2020(ColorF(color));
-  out[0] = linear.r * linear.a;
-  out[1] = linear.g * linear.a;
-  out[2] = linear.b * linear.a;
-  out[3] = linear.a;
+  const ColorF converted = SRGBToRec2020(ColorF(color));
+  out[0] = converted.r * converted.a;
+  out[1] = converted.g * converted.a;
+  out[2] = converted.b * converted.a;
+  out[3] = converted.a;
 }
 
 // CG: Writes a solid color the way the shaders expect it for the given blend:

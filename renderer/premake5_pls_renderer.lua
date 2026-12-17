@@ -412,6 +412,7 @@ do
             'src/gl/render_buffer_gl_impl.cpp',
             'src/gl/render_context_gl_impl.cpp',
             'src/gl/render_target_gl.cpp',
+            'src/gl/srgb_to_rec2020_converter_gl.cpp', -- CG
         })
     end
 

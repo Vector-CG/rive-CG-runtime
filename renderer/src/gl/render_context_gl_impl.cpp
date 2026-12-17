@@ -192,8 +192,8 @@ RenderContextGLImpl::RenderContextGLImpl(
   {
     m_platformFeatures.supportsBlendAdvancedCoherentKHR = true;
   }
-  // CG: See LINEAR_REC2020 in common.glsl.
-  m_platformFeatures.blendsInLinearRec2020 = true;
+  // CG: See REC2020 in common.glsl.
+  m_platformFeatures.worksInRec2020 = true;
   if (m_capabilities.EXT_clip_cull_distance)
   {
     m_platformFeatures.supportsClipPlanes = true;
@@ -866,8 +866,8 @@ rcp<Texture> RenderContextGLImpl::makeImageTexture(
       srcOffset += levelBytes;
     }
 #ifdef RIVE_DESKTOP_GL
-    // CG: Images are blended in linear Rec.2020, like everything else.
-    textureID = convertImageToLinearRec2020(
+    // CG: Images are converted to Rec.2020, like everything else.
+    textureID = convertImageToRec2020(
         textureID,
         width,
         height,
@@ -883,96 +883,37 @@ rcp<Texture> RenderContextGLImpl::makeImageTexture(
 }
 
 #ifdef RIVE_DESKTOP_GL
-GLuint RenderContextGLImpl::convertImageToLinearRec2020(
+GLuint RenderContextGLImpl::convertImageToRec2020(
     GLuint srgbTexture,
     uint32_t width,
     uint32_t height,
     uint32_t levelCount,
     uint32_t levelsToConvert)
 {
-  constexpr static GLuint GroupSize = 8;
-  // Keep in step with SRGBToLinearRec2020() in gpu.cpp.
-  constexpr static const char* ShaderSource = R"GLSL(#version 430 core
-layout(local_size_x = 8, local_size_y = 8) in;
-uniform sampler2D source;
-uniform int level;
-layout(binding = 0, rgba16f) uniform writeonly highp image2D destination;
-void main()
-{
-  ivec2 coord = ivec2(gl_GlobalInvocationID.xy);
-  if (any(greaterThanEqual(coord, imageSize(destination))))
-    return;
-  vec4 color = texelFetch(source, coord, level);
-  if (color.a > 0.)
+  if (m_imageConverter == nullptr)
   {
-    vec3 x = min(color.rgb / color.a, vec3(1.));
-    x = mix(x / 12.92, pow((x + .055) / 1.055, vec3(2.4)), step(vec3(.04045), x));
-    color.rgb = color.a * vec3(dot(x, vec3(.6274039, .3292830, .0433131)),
-                               dot(x, vec3(.0690973, .9195404, .0113623)),
-                               dot(x, vec3(.0163914, .0880133, .8955953)));
+    m_imageConverter = std::make_unique<SRGBToRec2020ConverterGL>();
   }
-  imageStore(destination, coord, color);
-}
-)GLSL";
-
-  if (m_imageConversionProgram == 0)
-  {
-    m_imageConversionProgram = glutils::Program();
-    GLuint shader = glutils::CompileRawGLSL(GL_COMPUTE_SHADER, ShaderSource);
-    glAttachShader(m_imageConversionProgram, shader);
-    m_imageConversionProgram.link();
-    glDeleteShader(shader);
-    m_state->bindProgram(m_imageConversionProgram);
-    glUniform1i(
-        glGetUniformLocation(m_imageConversionProgram, "source"),
-        IMAGE_TEXTURE_IDX);
-    m_imageConversionLevelLocation = glGetUniformLocation(
-        m_imageConversionProgram,
-        "level");
-  }
-
-  // The caller left srgbTexture bound to this unit.
-  GLuint linearTexture;
-  glGenTextures(1, &linearTexture);
-  glActiveTexture(GL_TEXTURE0 + IMAGE_TEXTURE_IDX + 1);
-  GLint previousTexture = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousTexture);
-  glBindTexture(GL_TEXTURE_2D, linearTexture);
-  glTexStorage2D(
-      GL_TEXTURE_2D,
-      static_cast<GLsizei>(levelCount),
-      GL_RGBA16F,
-      width,
-      height);
-  glBindTexture(GL_TEXTURE_2D, previousTexture);
-  glActiveTexture(GL_TEXTURE0 + IMAGE_TEXTURE_IDX);
-
-  m_state->bindProgram(m_imageConversionProgram);
-  for (uint32_t i = 0; i < levelsToConvert; ++i)
-  {
-    glUniform1i(m_imageConversionLevelLocation, static_cast<GLint>(i));
-    // Rive binds this unit again for every flush.
-    glBindImageTexture(
-        0,
-        linearTexture,
-        static_cast<GLint>(i),
-        GL_FALSE,
-        0,
-        GL_WRITE_ONLY,
-        GL_RGBA16F);
-    const uint32_t levelWidth = std::max<uint32_t>(1u, width >> i);
-    const uint32_t levelHeight = std::max<uint32_t>(1u, height >> i);
-    glDispatchCompute(
-        (levelWidth + GroupSize - 1) / GroupSize,
-        (levelHeight + GroupSize - 1) / GroupSize,
-        1);
-  }
-  glBindImageTexture(0, 0, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
-  glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT);
-
+  GLuint texture;
+  glGenTextures(1, &texture);
+  // The caller left srgbTexture bound to the active unit. The converter puts
+  // that binding back.
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glTexStorage2D(GL_TEXTURE_2D,
+                 static_cast<GLsizei>(levelCount),
+                 GL_RGBA16F,
+                 width,
+                 height);
+  glBindTexture(GL_TEXTURE_2D, srgbTexture);
+  m_imageConverter->convert(srgbTexture,
+                            texture,
+                            width,
+                            height,
+                            levelsToConvert,
+                            true);
   glDeleteTextures(1, &srgbTexture);
-  glBindTexture(GL_TEXTURE_2D, linearTexture);
-  return linearTexture;
+  glBindTexture(GL_TEXTURE_2D, texture);
+  return texture;
 }
 #endif
 
@@ -2994,7 +2935,7 @@ void RenderContextGLImpl::flush(const FlushDescriptor& desc)
     if (desc.colorLoadAction == gpu::LoadAction::clear)
     {
       float cc[4];
-      UnpackClearColorToLinearRec2020(desc.colorClearValue, cc);
+      UnpackClearColorToRec2020(desc.colorClearValue, cc);
       glClearColor(cc[0], cc[1], cc[2], cc[3]);
       buffersToClear |= GL_COLOR_BUFFER_BIT;
     }

@@ -15,7 +15,7 @@ LoadStoreActionsEXT BuildLoadActionsEXT(
   LoadStoreActionsEXT actions = LoadStoreActionsEXT::clearCoverage;
   if (desc.colorLoadAction == LoadAction::clear)
   {
-    UnpackClearColorToLinearRec2020(desc.colorClearValue, clearColor4f->data());
+    UnpackClearColorToRec2020(desc.colorClearValue, clearColor4f->data());
     actions |= LoadStoreActionsEXT::clearColor;
   }
   else if (desc.colorLoadAction == LoadAction::preserveRenderTarget)

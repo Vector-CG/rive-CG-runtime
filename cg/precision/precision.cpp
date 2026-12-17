@@ -1,5 +1,6 @@
 // Checks that Rive's OpenGL renderer keeps enough colour precision for 10-bit
-// output, and that it blends in linear Rec.2020. Draws graphics whose exact
+// output, and that it works in Rec.2020 with the sRGB curve. Draws graphics
+// whose exact
 // colours are known into a 16-bit float target, reads them back as float, and
 // exits non-zero if colours are lost or wrong.
 //
@@ -11,6 +12,7 @@
 #include "rive/renderer/gl/external_image_gl.hpp"
 #include "rive/renderer/gl/render_context_gl_impl.hpp"
 #include "rive/renderer/gl/render_target_gl.hpp"
+#include "rive/renderer/gl/srgb_to_rec2020_converter_gl.hpp"
 #include "rive/renderer/render_context.hpp"
 #include "rive/renderer/rive_render_image.hpp"
 #include "rive/renderer/rive_renderer.hpp"
@@ -26,6 +28,7 @@
 #include <cstring>
 #include <functional>
 #include <set>
+#include <thread>
 #include <vector>
 
 using namespace rive;
@@ -55,9 +58,6 @@ struct Scene
   std::function<double(int x)> ideal;
   double maxErrorIn10BitCodes;
   bool rasterOrderingOnly = false;
-  // The target is in linear light. Set this when 'ideal' is an sRGB level, such
-  // as a gradient between two greys.
-  bool idealIsSRGB = false;
 };
 
 using Pixel = std::array<float, 4>;
@@ -287,9 +287,22 @@ std::vector<float> render(
   return green;
 }
 
+// The sRGB curve, mirrored below 0 and carried on above 1, as an engine uses it
+// for HDR.
 double linearToSRGB(double x)
 {
-  return x <= .0031308 ? x * 12.92 : 1.055 * std::pow(x, 1 / 2.4) - .055;
+  const double a = std::fabs(x);
+  return std::copysign(
+      a <= .0031308 ? a * 12.92 : 1.055 * std::pow(a, 1 / 2.4) - .055,
+      x);
+}
+
+double srgbToLinear(double x)
+{
+  const double a = std::fabs(x);
+  return std::copysign(
+      a <= .04045 ? a / 12.92 : std::pow((a + .055) / 1.055, 2.4),
+      x);
 }
 
 bool check(const Scene& scene, const std::vector<float>& actual)
@@ -299,8 +312,7 @@ bool check(const Scene& scene, const std::vector<float>& actual)
   for (int x = 0; x < Width; ++x)
   {
     const double ideal = scene.ideal(x);
-    const double level = scene.idealIsSRGB ? linearToSRGB(actual[x])
-                                           : actual[x];
+    const double level = actual[x];
     codes.insert(to10Bit(level));
     idealCodes.insert(to10Bit(ideal));
     maxError = std::max(maxError, std::fabs(level - ideal) * 1023);
@@ -469,7 +481,8 @@ int hlgCode(double signal)
   return static_cast<int>(std::lround(64 + signal * 876));
 }
 
-// Checks that colours reach the target in linear Rec.2020, by every route, and
+// Checks that colours reach the target in Rec.2020 with the sRGB curve, by every
+// route, and
 // that HDR images pass through.
 int checkColours(RenderContext* context, const Mode& mode)
 {
@@ -532,19 +545,23 @@ int checkColours(RenderContext* context, const Mode& mode)
     renderer->restore();
   };
 
-  // Published Rec.709 to Rec.2020 values, so that this doesn't just compare the
-  // runtime with itself.
+  // Published Rec.709 to Rec.2020 values in linear light, so that this doesn't
+  // just compare the runtime with itself.
   expectPixel(
       "sRGB red",
       draw([&](RenderContext* c, Renderer* r) { fill(c, r, 0xffff0000); }),
-      ColorF(.6274f, .0691f, .0164f, 1));
+      ColorF(
+          float(linearToSRGB(.6274)),
+          float(linearToSRGB(.0691)),
+          float(linearToSRGB(.0164)),
+          1));
   expectPixel(
       "white is 1",
       draw([&](RenderContext* c, Renderer* r) { fill(c, r, 0xffffffff); }),
       ColorF(1, 1, 1, 1),
       .0005f);
   expectPixel(
-      "50% black over white is half the light",
+      "50% black over white blends as in the Rive editor",
       draw([&](RenderContext* c, Renderer* r) {
         fill(c, r, 0xffffffff);
         fill(c, r, 0x80000000);
@@ -552,7 +569,7 @@ int checkColours(RenderContext* context, const Mode& mode)
       ColorF(127 / 255.f, 127 / 255.f, 127 / 255.f, 1));
 
   constexpr ColorInt Brand = 0xffc8102e;
-  const ColorF brand = SRGBToLinearRec2020(ColorF(Brand));
+  const ColorF brand = SRGBToRec2020(ColorF(Brand));
   expectPixel("clear colour", draw([](RenderContext*, Renderer*) {}, Brand), brand);
   expectPixel(
       "gradient",
@@ -611,9 +628,14 @@ int checkColours(RenderContext* context, const Mode& mode)
     failures += offByDefault && flat ? 0 : 1;
   }
 
-  // Every sRGB colour has to come back as the same 8-bit value after a trip
-  // through linear Rec.2020: drawn as solid colours, and as a decoded image.
-  // Each column is a different colour: the 256 greys, then a spread of others.
+  // sRGB colours have to come back as the same 8-bit values after a trip
+  // through Rec.2020: drawn as solid colours, and as a decoded image. Each
+  // column is a different colour: the 256 greys, then a spread of others.
+  //
+  // Greys have to be exact. In saturated colours, the weakest channel can be
+  // a level or two out: in Rec.2020 it's the difference of two large values,
+  // and half floats keep fewer digits of them with the sRGB curve than in
+  // linear light.
   {
     std::vector<std::array<int, 3>> colours;
     std::vector<uint8_t> imagePixels;
@@ -632,7 +654,7 @@ int checkColours(RenderContext* context, const Mode& mode)
            uint8_t(colours[x][2]),
            255});
     }
-    // The inverse of the BT.2087 matrix that SRGBToLinearRec2020() uses,
+    // The inverse of the BT.2087 matrix that SRGBToRec2020() uses,
     // worked out here in double precision.
     const double m[3][3] = {{.6274039, .3292830, .0433131},
                             {.0690973, .9195404, .0113623},
@@ -656,29 +678,33 @@ int checkColours(RenderContext* context, const Mode& mode)
     auto checkRoundTrip = [&](const char* what,
                               const std::vector<Pixel>& row,
                               int margin) {
-      int wrong = 0;
+      int wrong = 0, wrongGreys = 0;
       double worst = 0;
       for (int x = margin; x < Width - margin; ++x)
       {
         for (int c = 0; c < 3; ++c)
         {
-          const double linear = inverse[c][0] * row[x][0] +
-                                inverse[c][1] * row[x][1] +
-                                inverse[c][2] * row[x][2];
-          const double level = linearToSRGB(std::max(linear, 0.)) * 255;
+          const double linear = inverse[c][0] * srgbToLinear(row[x][0]) +
+                                inverse[c][1] * srgbToLinear(row[x][1]) +
+                                inverse[c][2] * srgbToLinear(row[x][2]);
+          const double level = linearToSRGB(linear) * 255;
           worst = std::max(worst, std::fabs(level - colours[x][c]));
-          wrong += std::lround(level) != colours[x][c] ? 1 : 0;
+          const bool off = std::lround(level) != colours[x][c];
+          wrong += off ? 1 : 0;
+          wrongGreys += off && x < 256 ? 1 : 0;
         }
       }
+      const bool passed = wrongGreys == 0 && worst <= 2.5;
       printf(
           "  %-4s colour: %s come back as the same 8-bit values (%d of %d "
-          "wrong, worst %.3f of a level)\n",
-          wrong == 0 ? "ok" : "FAIL",
+          "off, %d greys, worst %.3f of a level)\n",
+          passed ? "ok" : "FAIL",
           what,
           wrong,
           (Width - margin * 2) * 3,
+          wrongGreys,
           worst);
-      failures += wrong == 0 ? 0 : 1;
+      failures += passed ? 0 : 1;
     };
     checkRoundTrip(
         "sRGB colours",
@@ -713,38 +739,51 @@ int checkColours(RenderContext* context, const Mode& mode)
         8); // Atomic mode softens the edges of images by up to 8 pixels.
   }
 
-  // Blend modes have to look as they do in sRGB.
+  // Blend modes work on the curve-encoded values, as the editor's do. Greys
+  // come out exactly as in the editor; colours have Rec.2020 primaries.
   auto level = [](int value) { return value / 255.f; };
   expectPixel(
-      "multiply blends as sRGB",
+      "multiply of greys matches the Rive editor",
+      draw([&](RenderContext* c, Renderer* r) {
+        fill(c, r, 0xffc0c0c0);
+        fill(c, r, 0xff808080, BlendMode::multiply);
+      }),
+      ColorF(
+          level(0xc0) * level(0x80),
+          level(0xc0) * level(0x80),
+          level(0xc0) * level(0x80),
+          1));
+  const ColorF multiplyDst = SRGBToRec2020(ColorF(0xffc08040));
+  const ColorF multiplySrc = SRGBToRec2020(ColorF(0xff8090a0));
+  expectPixel(
+      "multiply of colours",
       draw([&](RenderContext* c, Renderer* r) {
         fill(c, r, 0xffc08040);
         fill(c, r, 0xff8090a0, BlendMode::multiply);
       }),
-      SRGBToLinearRec2020(
-          ColorF(
-              level(0xc0) * level(0x80),
-              level(0x80) * level(0x90),
-              level(0x40) * level(0xa0),
-              1)));
-  auto overlay = [&](int dst, int src) {
-    const float d = level(dst), s = level(src);
+      ColorF(
+          multiplyDst.r * multiplySrc.r,
+          multiplyDst.g * multiplySrc.g,
+          multiplyDst.b * multiplySrc.b,
+          1));
+  auto overlay = [&](float d, float s) {
     return d <= .5f ? 2 * s * d : 1 - 2 * (1 - s) * (1 - d);
   };
+  const ColorF overlayDst = SRGBToRec2020(ColorF(0xffc07040));
+  const ColorF overlaySrc = SRGBToRec2020(ColorF(0xff8090a0));
   expectPixel(
-      "overlay blends as sRGB",
+      "overlay of colours",
       draw([&](RenderContext* c, Renderer* r) {
         fill(c, r, 0xffc07040);
         fill(c, r, 0xff8090a0, BlendMode::overlay);
       }),
-      SRGBToLinearRec2020(
-          ColorF(
-              overlay(0xc0, 0x80),
-              overlay(0x70, 0x90),
-              overlay(0x40, 0xa0),
-              1)));
+      ColorF(
+          overlay(overlayDst.r, overlaySrc.r),
+          overlay(overlayDst.g, overlaySrc.g),
+          overlay(overlayDst.b, overlaySrc.b),
+          1));
 
-  // An HDR image, brighter than graphics white.
+  // An HDR image, brighter than graphics white. Values are curve-encoded.
   auto* impl = context->static_impl_cast<RenderContextGLImpl>();
   auto makeHDRImage = [&](int width, const std::vector<float>& pixels) {
     const GLuint texture = makeTexture(GL_RGBA16F, width, 1, pixels);
@@ -824,7 +863,10 @@ int checkColours(RenderContext* context, const Mode& mode)
     hlgToLinear(signal, linear);
     pixels.insert(
         pixels.end(),
-        {float(linear[0]), float(linear[1]), float(linear[2]), 1});
+        {float(linearToSRGB(linear[0])),
+         float(linearToSRGB(linear[1])),
+         float(linearToSRGB(linear[2])),
+         1});
   }
   auto video = makeHDRImage(Width, pixels);
   const std::vector<Pixel> row = renderPixels(
@@ -843,7 +885,9 @@ int checkColours(RenderContext* context, const Mode& mode)
   // Atomic mode softens the edges of images by up to 8 pixels.
   for (int x = 8; x < Width - 8; ++x)
   {
-    const double linear[] = {row[x][0], row[x][1], row[x][2]};
+    const double linear[] = {srgbToLinear(row[x][0]),
+                             srgbToLinear(row[x][1]),
+                             srgbToLinear(row[x][2])};
     double signal[3];
     linearToHLG(linear, signal);
     for (int c = 0; c < 3; ++c)
@@ -867,6 +911,102 @@ int checkColours(RenderContext* context, const Mode& mode)
     ++failures;
   }
   return failures;
+}
+// An app's loader thread converts its own sRGB image with
+// SRGBToRec2020ConverterGL, on a context that shares objects with Rive's. It has
+// to match the image Rive decodes from the same pixels exactly.
+int checkSharedConverter(RenderContext* context,
+                         const Mode& mode,
+                         GLFWwindow* window)
+{
+  // Every colour once (as in the round trip), and every other pixel
+  // translucent. Premultiplied.
+  std::vector<uint8_t> pixels;
+  for (int x = 0; x < Width; ++x)
+  {
+    const int i = x - 256;
+    int rgb[] = {x, x, x};
+    if (x >= 256)
+    {
+      rgb[0] = (i * 37) % 256;
+      rgb[1] = (i * 101 + 60) % 256;
+      rgb[2] = (i * 173 + 130) % 256;
+    }
+    const int alpha = x % 2 == 0 ? 255 : (x * 7) % 256;
+    for (int c = 0; c < 3; ++c)
+    {
+      pixels.push_back(uint8_t((rgb[c] * alpha + 127) / 255));
+    }
+    pixels.push_back(uint8_t(alpha));
+  }
+
+  glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+  GLFWwindow* loader = glfwCreateWindow(1, 1, "loader", nullptr, window);
+  if (loader == nullptr)
+  {
+    printf("  FAIL converter: couldn't make a shared context\n");
+    return 1;
+  }
+  GLuint source = 0, converted = 0;
+  GLsync fence = nullptr;
+  std::thread([&] {
+    glfwMakeContextCurrent(loader);
+    glGenTextures(1, &source);
+    glBindTexture(GL_TEXTURE_2D, source);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, Width, 1);
+    glTexSubImage2D(GL_TEXTURE_2D,
+                    0,
+                    0,
+                    0,
+                    Width,
+                    1,
+                    GL_RGBA,
+                    GL_UNSIGNED_BYTE,
+                    pixels.data());
+    glGenTextures(1, &converted);
+    glBindTexture(GL_TEXTURE_2D, converted);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, Width, 1);
+    {
+      SRGBToRec2020ConverterGL converter;
+      converter.convert(source, converted, Width, 1);
+    }
+    fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    glFlush();
+    glfwMakeContextCurrent(nullptr);
+  }).join();
+  glWaitSync(fence, 0, GL_TIMEOUT_IGNORED);
+  glDeleteSync(fence);
+
+  auto external = make_rcp<ExternalImageGL>(Width, 1);
+  external->setTexture(converted, Width, 1, [&] {
+    glDeleteTextures(1, &converted);
+    glDeleteTextures(1, &source);
+  });
+  auto decoded = context->makeImageFromPixels(Width, 1, pixels);
+  auto drawStrip = [&](RenderImage* image) {
+    return renderPixels(context, mode, [&](RenderContext*, Renderer* r) {
+      r->scale(1, Height * 3);
+      r->translate(0, -1 / 3.f);
+      r->drawImage(image, ImageSampler::LinearClamp(), BlendMode::srcOver, 1);
+    });
+  };
+  const std::vector<Pixel> ours = drawStrip(decoded.get());
+  const std::vector<Pixel> theirs = drawStrip(external.get());
+  int different = 0;
+  // Atomic mode softens the edges of images by up to 8 pixels.
+  for (int x = 8; x < Width - 8; ++x)
+  {
+    different += ours[x] != theirs[x] ? 1 : 0;
+  }
+  printf("  %-4s converter: an app's image converted on its own thread matches "
+         "Rive's (%d of %d pixels differ)\n",
+         different == 0 ? "ok" : "FAIL",
+         different,
+         Width - 16);
+  external = nullptr;
+  glfwDestroyWindow(loader);
+  glfwMakeContextCurrent(window);
+  return different == 0 ? 0 : 1;
 }
 } // namespace
 
@@ -917,17 +1057,13 @@ int main()
          fillWithGradient(context, renderer, {0xff101010, 0xff202020}, {0, 1});
        },
        [=](int x) { return (16 + 16 * unit(x)) / 255; },
-       1,
-       false,
-       true},
+       1},
       {"black to white",
        [](RenderContext* context, Renderer* renderer) {
          fillWithGradient(context, renderer, {0xff000000, 0xffffffff}, {0, 1});
        },
        unit,
-       1,
-       false,
-       true},
+       1},
       // The middle stop is grey 0x80, at the position that keeps it straight.
       {"three stops",
        [](RenderContext* context, Renderer* renderer) {
@@ -938,9 +1074,7 @@ int main()
              {0, 128 / 255.f, 1});
        },
        unit,
-       1.5,
-       false,
-       true},
+       1.5},
       {"radial",
        [](RenderContext* context, Renderer* renderer) {
          fillWithGradient(
@@ -951,9 +1085,7 @@ int main()
              true);
        },
        unit,
-       1,
-       false,
-       true},
+       1},
       {"20 stacked soft layers",
        [](RenderContext* context, Renderer* renderer) {
          for (int i = 0; i < LayerCount; ++i)
@@ -1009,7 +1141,7 @@ int main()
        },
        [=](int x) {
          return unit(x) * (0x80 / 255.) *
-                SRGBToLinearRec2020(ColorF(0xff405060)).g;
+                SRGBToRec2020(ColorF(0xff405060)).g;
        },
        1},
       {"fading gradient",
@@ -1135,9 +1267,7 @@ int main()
          });
        },
        [=](int x) { return (16 + 16 * unit(x)) / 255; },
-       1,
-       false,
-       true},
+       1},
   };
 
   int failures = 0;
@@ -1170,6 +1300,7 @@ int main()
       {
         failures += checkExternalImages(context.get(), mode);
         failures += checkColours(context.get(), mode);
+        failures += checkSharedConverter(context.get(), mode, window);
       }
     }
     if (GLenum error = glGetError())

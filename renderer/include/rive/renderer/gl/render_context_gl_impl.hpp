@@ -8,6 +8,7 @@
 #include "rive/renderer/gl/gl_state.hpp"
 #include "rive/renderer/gl/gl_utils.hpp"
 #include "rive/renderer/render_context_helper_impl.hpp"
+#include "rive/renderer/gl/srgb_to_rec2020_converter_gl.hpp" // CG
 
 #include <functional>
 #include <unordered_map>
@@ -62,7 +63,8 @@ public:
       bool generateRemainingMips = false) override;
 
   // Takes ownership of textureID and responsibility for deleting it.
-  // CG: The texture must be in linear Rec.2020, premultiplied.
+  // CG: The texture must be in Rec.2020 with the sRGB curve, premultiplied. See
+  // SRGBToRec2020() in gpu.hpp.
   rcp<Texture> adoptImageTexture(
       uint32_t width,
       uint32_t height,
@@ -541,14 +543,13 @@ private:
 #ifdef RIVE_DESKTOP_GL
   // CG: Returns a GL_RGBA16F copy of a new sRGB image, bound in its place, and
   // deletes the original. Runs on the GPU, once for each image.
-  GLuint convertImageToLinearRec2020(
+  GLuint convertImageToRec2020(
       GLuint srgbTexture,
       uint32_t width,
       uint32_t height,
       uint32_t levelCount,
       uint32_t levelsToConvert);
-  glutils::Program m_imageConversionProgram = glutils::Program::Zero();
-  GLint m_imageConversionLevelLocation = -1;
+  std::unique_ptr<SRGBToRec2020ConverterGL> m_imageConverter;
 #endif
 
   // The GLCapabilities::avoidTexSubImage2DOnInFlightTextures workaround, when

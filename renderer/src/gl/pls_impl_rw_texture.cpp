@@ -185,7 +185,7 @@ class RenderContextGLImpl::PLSImplRWTexture
       if (desc.colorLoadAction == gpu::LoadAction::clear)
       {
         float clearColor4f[4];
-        UnpackClearColorToLinearRec2020(desc.colorClearValue, clearColor4f);
+        UnpackClearColorToRec2020(desc.colorClearValue, clearColor4f);
         renderTarget->bindTextureFramebuffer(GL_FRAMEBUFFER);
         glClearBufferfv(GL_COLOR, COLOR_PLANE_IDX, clearColor4f);
       }
@@ -295,7 +295,7 @@ class RenderContextGLImpl::PLSImplRWTexture
       {
         // Clear the main framebuffer.
         float cc[4];
-        UnpackClearColorToLinearRec2020(desc.colorClearValue, cc);
+        UnpackClearColorToRec2020(desc.colorClearValue, cc);
         glClearColor(cc[0], cc[1], cc[2], cc[3]);
         glClear(GL_COLOR_BUFFER_BIT);
       }
