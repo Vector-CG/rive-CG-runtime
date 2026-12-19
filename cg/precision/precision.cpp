@@ -187,30 +187,25 @@ void drawExternalRamp(
     GLenum format,
     float alpha)
 {
-  // Atomic mode softens the edges of every image, by up to 8 pixels at this
-  // size, so draw a wider one and clip it.
-  constexpr int Margin = 16;
-  constexpr int TextureWidth = Width + Margin * 2;
   std::vector<float> pixels;
-  for (int x = 0; x < TextureWidth; ++x)
+  for (int x = 0; x < Width; ++x)
   {
-    const int visible = std::min(std::max(x - Margin, 0), Width - 1);
-    const float level = (visible * 1024 / Width) / 1023.f * alpha;
+    const float level = (x * 1024 / Width) / 1023.f * alpha;
     pixels.insert(pixels.end(), {level, level, level, alpha});
   }
-  const GLuint texture = makeTexture(format, TextureWidth, 1, pixels);
+  const GLuint texture = makeTexture(format, Width, 1, pixels);
   auto* impl = context->static_impl_cast<RenderContextGLImpl>();
   impl->invalidateGLState();
 
   // The graphic sees a taller image than the texture, which is one pixel high.
-  auto image = make_rcp<ExternalImageGL>(TextureWidth, Height * 2);
-  image->setTexture(texture, TextureWidth, 1, [texture] {
+  auto image = make_rcp<ExternalImageGL>(Width, Height * 2);
+  image->setTexture(texture, Width, 1, [texture] {
     glDeleteTextures(1, &texture);
   });
   RawPath path;
   path.addRect({0, 0, Width, Height});
   renderer->clipPath(context->makeRenderPath(path, FillRule::clockwise).get());
-  renderer->translate(-Margin, -Height / 2);
+  renderer->translate(0, -Height / 2);
   renderer->drawImage(
       image.get(),
       ImageSampler::LinearClamp(),
@@ -378,10 +373,10 @@ int checkExternalImages(RenderContext* context, const Mode& mode)
     return render(context, mode, scene);
   };
   // The image covers x = 0 to 'width', and nothing else. Stay clear of its
-  // edges, which are soft in atomic mode.
+  // antialiased edges.
   auto shows = [](const std::vector<float>& row, int width, float grey) {
-    return std::fabs(row[20] - grey) < .001f &&
-           std::fabs(row[width - 20] - grey) < .001f && row[width + 3] == 0;
+    return std::fabs(row[1] - grey) < .001f &&
+           std::fabs(row[width - 2] - grey) < .001f && row[width + 1] == 0;
   };
 
   expect(draw(afterDraw)[200] == 0, "draws nothing without a texture");
@@ -736,7 +731,7 @@ int checkColours(RenderContext* context, const Mode& mode)
                   BlendMode::srcOver,
                   1);
             }),
-        8); // Atomic mode softens the edges of images by up to 8 pixels.
+        0);
   }
 
   // Blend modes work on the curve-encoded values, as the editor's do. Greys
@@ -883,8 +878,7 @@ int checkColours(RenderContext* context, const Mode& mode)
             1);
       });
   int wrong = 0;
-  // Atomic mode softens the edges of images by up to 8 pixels.
-  for (int x = 8; x < Width - 8; ++x)
+  for (int x = 0; x < Width; ++x)
   {
     const double linear[] = {srgbToLinear(row[x][0]),
                              srgbToLinear(row[x][1]),
@@ -900,7 +894,7 @@ int checkColours(RenderContext* context, const Mode& mode)
       "  %-4s colour: HLG video keeps its 10-bit codes (%d of %d wrong)\n",
       wrong == 0 ? "ok" : "FAIL",
       wrong,
-      (Width - 16) * 3);
+      Width * 3);
   failures += wrong == 0 ? 0 : 1;
 
   const double white[] = {1, 1, 1};
@@ -994,8 +988,7 @@ int checkSharedConverter(RenderContext* context,
   const std::vector<Pixel> ours = drawStrip(decoded.get());
   const std::vector<Pixel> theirs = drawStrip(external.get());
   int different = 0;
-  // Atomic mode softens the edges of images by up to 8 pixels.
-  for (int x = 8; x < Width - 8; ++x)
+  for (int x = 0; x < Width; ++x)
   {
     different += ours[x] != theirs[x] ? 1 : 0;
   }
@@ -1003,7 +996,7 @@ int checkSharedConverter(RenderContext* context,
          "Rive's (%d of %d pixels differ)\n",
          different == 0 ? "ok" : "FAIL",
          different,
-         Width - 16);
+         Width);
   external = nullptr;
   glfwDestroyWindow(loader);
   glfwMakeContextCurrent(window);
@@ -1237,6 +1230,56 @@ int main()
          });
        },
        unit,
+       1},
+      // An image far wider than it's tall has to be solid right up to its ends.
+      {"wide image's edges",
+       [](RenderContext* context, Renderer* renderer) {
+         auto image = makeWhiteImage(context);
+         renderer->scale(Width / 4.f, Height / 4.f);
+         renderer->drawImage(
+             image.get(),
+             ImageSampler::LinearClamp(),
+             BlendMode::srcOver,
+             1);
+       },
+       [](int) { return 1.; },
+       1},
+      // Drawn at 55%, Rive's LOD bias picks the full size level, which is white.
+      // Without the bias it's the next one, which is black.
+      {"shrunk image's mipmap",
+       [](RenderContext* context, Renderer* renderer) {
+         constexpr uint32_t ImageWidth = 3584, ImageHeight = 128;
+         std::vector<uint8_t> pixels;
+         uint32_t levels = 0;
+         for (uint32_t w = ImageWidth, h = ImageHeight;;
+              w = std::max(w / 2, 1u), h = std::max(h / 2, 1u))
+         {
+           for (uint32_t i = 0; i < w * h; ++i)
+           {
+             const uint8_t grey = levels == 0 ? 0xff : 0;
+             pixels.insert(pixels.end(), {grey, grey, grey, 0xff});
+           }
+           ++levels;
+           if (w == 1 && h == 1)
+           {
+             break;
+           }
+         }
+         auto image = make_rcp<RiveRenderImage>(
+             context->impl()->makeImageTexture(
+                 ImageWidth,
+                 ImageHeight,
+                 levels,
+                 GPUTextureFormat::rgba32,
+                 pixels.data()));
+         renderer->scale(.55f, .55f);
+         renderer->drawImage(
+             image.get(),
+             ImageSampler::LinearClamp(),
+             BlendMode::srcOver,
+             1);
+       },
+       [](int) { return 1.; },
        1},
       {"app's RGB10_A2 texture",
        [](RenderContext* context, Renderer* renderer) {

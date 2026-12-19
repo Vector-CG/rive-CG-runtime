@@ -24,6 +24,7 @@ shows every change.
 | Dithering is off by default | Rive's noise is sized for 8-bit output and is added by every draw, so it builds up |
 | Animation resets put colours back exactly | Fixes an upstream bug: a translucent colour's blue channel came back wrong |
 | `AnimationReset` and `PropertyRecorder` declare each buffer before its writer | Fixes an upstream bug: creating either one crashed in Linux release builds made with Clang |
+| Images in atomic mode have sharp edges and use the same mipmap setting as the other modes | Fixes two upstream bugs: images that weren't square faded at the edges, and shrunk images looked soft |
 
 There is no setting to go back to 8-bit.
 
@@ -479,8 +480,7 @@ been tested, so run your graphics on the real machine before relying on it.
   - **Raster ordering**, if the driver has `GL_ARB_fragment_shader_interlock` or
     `GL_INTEL_fragment_shader_ordering`.
   - **Atomic**, if it has neither. Rive switches without saying so, so log whether
-    your driver has them, above all on Linux. Colours and precision are the same,
-    but the edges of images are softer.
+    your driver has them, above all on Linux. Colours and precision are the same.
 - The other two modes, clockwise and MSAA, have problems with float targets:
   - Additive paints can go past graphics white in both.
   - In MSAA mode, hue, saturation, colour and luminosity blends could leave black

@@ -230,7 +230,9 @@ IMAGE_RECT_VERTEX_MAIN(
     // Inset the inner vertices to the point where coverage == 1.
     // NOTE: if width/height ever change from 1, these equations need to be
     // updated.
-    float aaRadiusX = AA_RADIUS * manhattan_width(MIT[1]) / dot(M[1], MIT[1]);
+    // CG: Upstream swaps MIT[0] and MIT[1] here, which fades the ends of images
+    // that aren't square.
+    float aaRadiusX = AA_RADIUS * manhattan_width(MIT[0]) / dot(M[0], MIT[0]);
     if (aaRadiusX >= .5)
     {
       vertexPosition.x = .5;
@@ -240,7 +242,7 @@ IMAGE_RECT_VERTEX_MAIN(
     {
       vertexPosition.x += aaRadiusX * @a_imageRectVertex.z;
     }
-    float aaRadiusY = AA_RADIUS * manhattan_width(MIT[0]) / dot(M[0], MIT[0]);
+    float aaRadiusY = AA_RADIUS * manhattan_width(MIT[1]) / dot(M[1], MIT[1]);
     if (aaRadiusY >= .5)
     {
       vertexPosition.y = .5;
@@ -1019,10 +1021,13 @@ ATOMIC_PLS_MAIN(@drawFragmentMain)
   // @imageTexture binding is liable to change, and furthermore in the case of
   // imageMeshes, we can't calculate UV coordinates based on fragment
   // position.
-  half4 imageColor = TEXTURE_SAMPLE_DYNAMIC(
+  // CG: With the LOD bias every other mode uses. Upstream leaves it out here,
+  // which makes images softer.
+  half4 imageColor = TEXTURE_SAMPLE_DYNAMIC_LODBIAS(
       @imageTexture,
       imageSampler,
-      v_texCoord);
+      v_texCoord,
+      uniforms.mipMapLODBias);
   half imageCoverage = 1.;
     #ifdef @DRAW_IMAGE_RECT
   imageCoverage = min(v_edgeCoverage, imageCoverage);
