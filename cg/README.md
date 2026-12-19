@@ -392,7 +392,7 @@ includes a Rive header. If you move from upstream, also:
 Install the tools. On Ubuntu:
 
 ```bash
-sudo apt install git make python3 clang lld llvm uuid-dev
+sudo apt install git build-essential python3 clang lld llvm uuid-dev
 ```
 
 Build the libraries. `cg/build.ps1` is only for Windows, so use Rive's own script:
@@ -475,11 +475,16 @@ been tested, so run your graphics on the real machine before relying on it.
   of a saturated colour needs more than 8 bits in Rec.2020.
 - Scripts that draw with the GPU directly (`ore`) write their colours as they
   are, so they look brighter than in the Rive editor.
-- Use the default render mode. The others have problems with float targets:
+- Leave the render mode at its default, which depends on the GPU driver:
+  - **Raster ordering**, if the driver has `GL_ARB_fragment_shader_interlock` or
+    `GL_INTEL_fragment_shader_ordering`.
+  - **Atomic**, if it has neither. Rive switches without saying so, so log whether
+    your driver has them, above all on Linux. Colours and precision are the same,
+    but the edges of images are softer.
+- The other two modes, clockwise and MSAA, have problems with float targets:
+  - Additive paints can go past graphics white in both.
   - In MSAA mode, hue, saturation, colour and luminosity blends could leave black
     pixels. This hasn't been checked again since the move to Rec.2020.
-  - In atomic, clockwise and MSAA modes, additive paints can go past graphics
-    white.
 
 ## Colour
 
