@@ -49,6 +49,7 @@ class RenderContextGLImpl::PLSImplRWTexture
       platformFeatures->supportsClockwiseFixedFunctionMode = true;
     }
     platformFeatures->supportsAtomicMode = true;
+    platformFeatures->atomicAdditiveNeedsDstRead = true; // CG
   }
 
   void resizeTransientPLSBacking(

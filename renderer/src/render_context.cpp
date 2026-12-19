@@ -412,6 +412,7 @@ void RenderContext::LogicalFlush::rewind()
   m_pendingGradSpanCount = 0;
   m_combinedDrawBounds = IAABB::makeMaximallyNegative();
   m_combinedDrawContents = gpu::DrawContents::none;
+  m_hasAdditivePaint = false; // CG
 
   m_pathPaddingCount = 0;
   m_contourPaddingCount = 0;
@@ -708,6 +709,8 @@ bool RenderContext::LogicalFlush::pushDraws(
     // sizes for any clips.
     m_combinedDrawContents |= m_perFrame->m_draws.back()
                                   ->combinedDrawContents();
+    // CG: See atomicAdditiveNeedsDstRead.
+    m_hasAdditivePaint |= m_perFrame->m_draws.back()->additiveness() > 0;
   }
 
   m_resourceCounts = countsWithNewBatch;
@@ -1527,6 +1530,13 @@ void RenderContext::LogicalFlush::layoutResources(
       m_combinedDrawContents,
       m_flushDesc.manuallyResolved,
       m_flushDesc.msaaSampleCount);
+  // CG: The GPU's blending can't stop additive paints at white.
+  if (m_hasAdditivePaint &&
+      m_ctx->frameInterlockMode() == gpu::InterlockMode::atomics &&
+      m_ctx->platformFeatures().atomicAdditiveNeedsDstRead)
+  {
+    m_flushDesc.fixedFunctionColorOutput = false;
+  }
   if (m_flushDesc.fixedFunctionColorOutput)
   {
     m_baselineShaderMiscFlags |= gpu::ShaderMiscFlags::fixedFunctionColorOutput;

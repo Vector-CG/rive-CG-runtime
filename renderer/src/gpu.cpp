@@ -511,9 +511,11 @@ uint32_t ShaderUniqueKey(
           ShaderMiscFlags::coalescedResolveAndTransfer))
   {
     assert(drawType == DrawType::renderPassResolve);
-    assert(enums::is_flag_set(
-        shaderFeatures,
-        ShaderFeatures::ENABLE_ADVANCED_BLEND));
+    // CG: Additive paints need this too, not only advanced blend (see
+    // atomicAdditiveNeedsDstRead).
+    assert(!enums::is_flag_set(
+        shaderMiscFlags,
+        ShaderMiscFlags::fixedFunctionColorOutput));
     assert(interlockMode == InterlockMode::atomics);
   }
   if (enums::any_flag_set(

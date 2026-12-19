@@ -161,6 +161,10 @@ struct PlatformFeatures
   // CG: The shaders work in Rec.2020 with the sRGB curve, so colors are
   // converted from sRGB on their way to the GPU. Only OpenGL sets this.
   bool worksInRec2020 = false;
+  // CG: In atomic mode, draw frames that have additive paints without
+  // fixedFunctionColorOutput, so that the shader can stop them at white. Only
+  // OpenGL sets this: 8-bit targets stop there anyway.
+  bool atomicAdditiveNeedsDstRead = false;
   bool supportsBlendAdvancedCoherentKHR = false;
   bool supportsRasterOrderDstReads = false;
   // Required for @ENABLE_CLIP_RECT in depthStencil mode.

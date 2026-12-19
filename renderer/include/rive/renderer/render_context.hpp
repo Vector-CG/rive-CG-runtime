@@ -1071,6 +1071,7 @@ private:
 
     IAABB m_combinedDrawBounds;
     gpu::DrawContents m_combinedDrawContents;
+    bool m_hasAdditivePaint = false; // CG
 
     // Wrap these in a structure that we can put in an std::optional to
     // construct/destruct every frame, so that all of the containers within can

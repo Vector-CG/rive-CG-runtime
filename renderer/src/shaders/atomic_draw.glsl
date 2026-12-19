@@ -743,6 +743,19 @@ INLINE void resolve_paint(
   }
   #endif // !FIXED_FUNCTION_COLOR_OUTPUT && ENABLE_ADVANCED_BLEND
   fragColorOut *= coverage;
+  // CG: Additive paints can't go past graphics white, as in
+  // draw_raster_order_path.frag. This is what's left to add after src-over
+  // blending. Only additive paints have a color above their alpha.
+  #if !defined(@FIXED_FUNCTION_COLOR_OUTPUT) && defined(GLSL) &&               \
+      !defined(@TARGET_SPIRV)
+  if (max(max(fragColorOut.r, fragColorOut.g), fragColorOut.b) > fragColorOut.a)
+  {
+    half3 dstColor = PLS_LOAD4F(colorBuffer).rgb;
+    fragColorOut.rgb = min(fragColorOut.rgb,
+                           max(dstColor, make_half3(1.)) -
+                               dstColor * (1. - fragColorOut.a));
+  }
+  #endif
 }
 
   #if !defined(@FIXED_FUNCTION_COLOR_OUTPUT) &&                                \

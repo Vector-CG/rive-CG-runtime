@@ -57,7 +57,7 @@ struct Scene
   std::function<void(RenderContext*, Renderer*)> draw;
   std::function<double(int x)> ideal;
   double maxErrorIn10BitCodes;
-  bool rasterOrderingOnly = false;
+  bool needsAdditiveLimit = false;
 };
 
 using Pixel = std::array<float, 4>;
@@ -830,7 +830,8 @@ int checkColours(RenderContext* context, const Mode& mode)
       }),
       hdr,
       .01f);
-  if (mode.expected == InterlockMode::rasterOrdering)
+  if (mode.expected == InterlockMode::rasterOrdering ||
+      mode.expected == InterlockMode::atomics)
   {
     expectPixel(
         "additive paint stops at white, and keeps HDR highlights",
@@ -1102,7 +1103,7 @@ int main()
        },
        4},
       // White added to white has to stay white, so a translucent black layer on
-      // top darkens it as usual. The other modes blend straight into the float
+      // top darkens it as usual. Clockwise and MSAA blend straight into the float
       // target, which lets colours go past 1.
       {"additive, then a dark layer",
        [](RenderContext* context, Renderer* renderer) {
@@ -1111,6 +1112,25 @@ int main()
          fillWithColor(context, renderer, 0x80000000, 0);
        },
        [](int) { return 1 - 128 / 255.; },
+       1,
+       true},
+      // The last paint of a frame is blended by a different shader.
+      {"additive last",
+       [](RenderContext* context, Renderer* renderer) {
+         fillWithColor(context, renderer, 0xffffffff, 0);
+         fillWithColor(context, renderer, 0xffffffff, 1);
+       },
+       [](int) { return 1.; },
+       1,
+       true},
+      // Adds up as usual until it reaches white, and stops there.
+      {"additive ramp over grey",
+       [](RenderContext* context, Renderer* renderer) {
+         fillWithGradient(context, renderer, {0xff000000, 0xffffffff}, {0, 1});
+         fillWithColor(context, renderer, 0xff808080, 1);
+         fillWithColor(context, renderer, 0x00000000, 0);
+       },
+       [=](int x) { return std::min(unit(x) + 128 / 255., 1.); },
        1,
        true},
       // A fade from invisible to solid white, one step per pixel.
@@ -1283,8 +1303,9 @@ int main()
       printf("%s\n", mode.name);
       for (const Scene& scene : scenes)
       {
-        if (scene.rasterOrderingOnly &&
-            mode.expected != InterlockMode::rasterOrdering)
+        if (scene.needsAdditiveLimit &&
+            mode.expected != InterlockMode::rasterOrdering &&
+            mode.expected != InterlockMode::atomics)
         {
           continue;
         }
