@@ -22,6 +22,8 @@ shows every change.
 | Fades, tints and translucent colours reach the shaders in float | Upstream rounds every colour to 8 bits after applying opacity, so a slow fade moves in at most 256 steps |
 | Colour keyframes, state machine blends and data binding mix in float | Upstream rounds every mixed colour to 8 bits |
 | Dithering is off by default | Rive's noise is sized for 8-bit output and is added by every draw, so it builds up |
+| Animation resets put colours back exactly | Fixes an upstream bug: a translucent colour's blue channel came back wrong |
+| `AnimationReset` and `PropertyRecorder` declare each buffer before its writer | Fixes an upstream bug: creating either one crashed in Linux release builds made with Clang |
 
 There is no setting to go back to 8-bit.
 
@@ -72,6 +74,10 @@ A merge can also break things without a conflict. Check for:
 - New code that stores a mixed or faded colour as a `ColorInt`.
 - Changes to the structs in `gpu.hpp` that the shaders or a backend's input
   layout don't match.
+- `animation_reset.hpp` and `property_recorder.hpp` declaring a
+  `VectorBinaryWriter` before the buffer it's given. It has only crashed in Linux
+  release builds, so the Windows tests won't catch it. Upstream hadn't fixed the
+  order by December 2026. Once it has, our reordering can go.
 
 Then run the [precision test](#building-and-testing) and Rive's drawing tests.
 
@@ -79,7 +85,8 @@ Then run the [precision test](#building-and-testing) and Rive's drawing tests.
 
 These steps are for a Windows engine built with MSVC that renders with OpenGL 4.3
 or newer. The code and CMake settings below were compiled and run in debug and
-release.
+release. On Linux, only building, linking and loading OpenGL differ: see
+[On Linux](#on-linux).
 
 ### 1. Build and link the libraries
 
@@ -120,6 +127,10 @@ target_link_libraries(my_engine PRIVATE
 **Keep the definitions exactly in step with the library build.** They change the
 layout of Rive's classes, so a mismatch can compile, link and then crash. It
 helps to put all the code that includes Rive headers in one library of its own.
+
+**Rebuild your engine from clean whenever you update Rive.** The layout of Rive's
+classes can change between versions too, and mixing old and new object files
+crashes in the same way.
 
 Rive's libraries contain their own copy of the glad OpenGL loader. If your
 engine also uses glad, expect duplicate symbols when linking. Use Rive's copy for
@@ -375,6 +386,71 @@ includes a Rive header. If you move from upstream, also:
 - Add the dither step.
 - Override the float calls in any `Factory`, `Renderer` or `RenderPaint` of your
   own (see [Float colours in the code](#float-colours-in-the-code)).
+
+### On Linux
+
+Install the tools. On Ubuntu:
+
+```bash
+sudo apt install git make python3 clang lld llvm uuid-dev
+```
+
+Build the libraries. `cg/build.ps1` is only for Windows, so use Rive's own script:
+
+```bash
+cd renderer
+for config in release debug; do
+    ../build/build_rive.sh $config --with_rive_audio=external --with_rive_scripting -- \
+        rive_pls_renderer rive rive_decoders rive_harfbuzz rive_sheenbidi \
+        rive_yoga libpng zlib libjpeg libwebp miniaudio luau_vm
+done
+```
+
+They go in `renderer/out/release` and `renderer/out/debug`. In CMake, keep the
+paths, C++ version and include folders from
+[step 1](#1-build-and-link-the-libraries), and replace the definitions and
+libraries with these:
+
+```cmake
+target_compile_definitions(my_engine PRIVATE
+    RIVE_DESKTOP_GL RIVE_CANVAS RIVE_ORE ORE_BACKEND_GL
+    WITH_RIVE_TEXT WITH_RIVE_LAYOUT YOGA_EXPORT=
+    WITH_RIVE_AUDIO EXTERNAL_RIVE_AUDIO_ENGINE
+    MA_NO_DEVICE_IO MA_NO_RESOURCE_MANAGER
+    WITH_RIVE_SCRIPTING WITH_RIVE_SCRIPTING_LUAU RIVE_DECODERS
+    $<$<CONFIG:Debug>:DEBUG>)
+
+# The libraries use each other, so the linker has to search them as a group.
+target_link_libraries(my_engine PRIVATE -Wl,--start-group)
+foreach(lib rive_pls_renderer rive rive_decoders rive_harfbuzz rive_sheenbidi
+            rive_yoga libpng zlib libjpeg libwebp miniaudio luau_vm)
+    target_link_libraries(my_engine PRIVATE "${RIVE_LIBS}/lib${lib}.a")
+endforeach()
+target_link_libraries(my_engine PRIVATE -Wl,--end-group EGL pthread dl m)
+target_link_options(my_engine PRIVATE -fuse-ld=lld)
+```
+
+**Release libraries need the `lld` linker**, because Clang builds them with
+link-time optimisation. Your engine can still be compiled with GCC. If you can't
+use `lld`, add `--no-lto` to the build command and leave out `-fuse-ld=lld`. Add
+`clean` too if you've already built that configuration.
+
+In [step 2](#2-set-up), include `<EGL/egl.h>` instead of `<windows.h>`, and load
+OpenGL with:
+
+```cpp
+static GLADapiproc loadGL(const char* name)
+{
+    return reinterpret_cast<GLADapiproc>(eglGetProcAddress(name));
+}
+```
+
+That's for an EGL context. With GLX, use `glXGetProcAddressARB` and link `GL`
+instead of `EGL`.
+
+This was built from a fresh clone and run on Ubuntu 26.04 in WSL, with Clang 21
+and GCC 15, using an EGL context. GLX and a native Linux graphics driver haven't
+been tested, so run your graphics on the real machine before relying on it.
 
 ## Limits
 
