@@ -43,12 +43,14 @@ public:
 class PropertyRecorder
 {
 private:
+  // CG: Before its writer, whose constructor reads it.
+  std::vector<uint8_t> m_WriteBuffer;
   VectorBinaryWriter m_binaryWriter;
   BinaryDataReader m_binaryReader;
-  std::vector<uint8_t> m_WriteBuffer;
+  // CG: Before its writer, whose constructor reads it.
+  std::vector<uint8_t> m_WriteBufferSM;
   VectorBinaryWriter m_binaryWriterSM;
   BinaryDataReader m_binaryReaderSM;
-  std::vector<uint8_t> m_WriteBufferSM;
   std::vector<std::unique_ptr<CoreObjectData>> m_coreObjectsData;
   void recordDataBinds(const Artboard* artboard);
   void recordStateMachine(const StateMachine* stateMachine);

@@ -17,9 +17,10 @@ class LinearAnimation;
 class AnimationReset
 {
 private:
+  // CG: Before its writer, whose constructor reads it.
+  std::vector<uint8_t> m_WriteBuffer;
   VectorBinaryWriter m_binaryWriter;
   BinaryDataReader m_binaryReader;
-  std::vector<uint8_t> m_WriteBuffer;
   // CG: Each color written, in order, without rounding to 8 bits. The
   // buffer keeps upstream's layout, one float per value.
   std::vector<ColorF> m_colors;
